@@ -25,12 +25,20 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
+          set +e
           for attempt in 1 2 3; do
-            if npm ci; then
-              break
+            log="/tmp/npm-ci-${attempt}.log"
+            npm ci --loglevel=http > "$log" 2>&1
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              tail -n 5 "$log"
+              exit 0
             fi
+            tail -n 40 "$log"
+            msg=$(grep -E 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' "$log" | tail -n 20 | tr '\n' '|' | cut -c1-1800)
+            echo "::error title=npm ci attempt ${attempt} failed::$msg"
             if [ "$attempt" -eq 3 ]; then
-              exit 1
+              exit "$status"
             fi
             delay=$((attempt * 10))
             echo "npm ci failed (attempt $attempt), retrying in ${delay}s..."
@@ -53,12 +61,20 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
+          set +e
           for attempt in 1 2 3; do
-            if npm ci; then
-              break
+            log="/tmp/npm-ci-${attempt}.log"
+            npm ci --loglevel=http > "$log" 2>&1
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              tail -n 5 "$log"
+              exit 0
             fi
+            tail -n 40 "$log"
+            msg=$(grep -E 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' "$log" | tail -n 20 | tr '\n' '|' | cut -c1-1800)
+            echo "::error title=npm ci attempt ${attempt} failed::$msg"
             if [ "$attempt" -eq 3 ]; then
-              exit 1
+              exit "$status"
             fi
             delay=$((attempt * 10))
             echo "npm ci failed (attempt $attempt), retrying in ${delay}s..."
@@ -83,12 +99,21 @@ jobs:
         shell: pwsh
         run: |
           for ($attempt = 1; $attempt -le 3; $attempt++) {
-            npm ci
-            if ($LASTEXITCODE -eq 0) { exit 0 }
-            if ($attempt -eq 3) { exit $LASTEXITCODE }
-            $wait = $attempt * 10
-            Write-Host "npm ci failed (attempt $attempt), retrying in ${wait}s..."
-            Start-Sleep -Seconds $wait
+            $log = "npm-ci-$attempt.log"
+            & npm ci --loglevel=http *> $log
+            $code = $LASTEXITCODE
+            if ($code -eq 0) {
+              Get-Content $log -Tail 5
+              exit 0
+            }
+            Get-Content $log -Tail 40
+            $msg = ((Get-Content $log | Select-String -Pattern 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' | Select-Object -Last 20 | Out-String).Trim() -replace "`r?`n", '|')
+            if ($msg.Length -gt 1800) { $msg = $msg.Substring(0, 1800) }
+            Write-Host "::error title=npm ci attempt $attempt failed::$msg"
+            if ($attempt -eq 3) { exit $code }
+            $delay = $attempt * 10
+            Write-Host "npm ci failed (attempt $attempt), retrying in ${delay}s..."
+            Start-Sleep -Seconds $delay
           }
       - run: npm run dist:win
       - uses: actions/upload-artifact@v4
