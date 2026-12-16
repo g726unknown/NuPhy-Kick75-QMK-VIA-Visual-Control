@@ -40,7 +40,7 @@ If opening `/dev/hidrawN` is still denied, run `sudo chgrp uucp /dev/hidrawN && 
 
 ## Development
 
-Requires Node.js 20+; on Linux also install `libudev` development headers, `pkg-config` and `python3-setuptools`.
+Requires Node.js 20+; on Linux also install `libudev` and `libusb` development headers, `pkg-config` and `python3-setuptools`.
 
 ```bash
 npm install

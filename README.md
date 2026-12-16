@@ -40,7 +40,7 @@ sudo sh install-udev-rule.sh
 
 ## 开发
 
-需要 Node.js 20+；Linux 构建还需 `libudev` 开发文件、`pkg-config` 和 `python3-setuptools`。
+需要 Node.js 20+；Linux 构建还需 `libudev` 和 `libusb` 开发文件、`pkg-config` 和 `python3-setuptools`。
 
 ```bash
 npm install
