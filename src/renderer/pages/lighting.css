@@ -1,0 +1,695 @@
+.page.lighting-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #1f2937;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.lighting-page *,
+.lighting-page *::before,
+.lighting-page *::after {
+  box-sizing: border-box;
+}
+
+.lighting-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lighting-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #111827;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.lighting-title svg {
+  color: #2563eb;
+  flex: none;
+}
+
+.lighting-subtitle {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+/* 按钮 */
+.lighting-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lighting-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.lighting-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lighting-btn-primary {
+  color: #ffffff;
+  background: #2563eb;
+}
+
+.lighting-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.lighting-btn-secondary {
+  color: #374151;
+  background: #ffffff;
+  border-color: #d1d5db;
+}
+
+.lighting-btn-secondary:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #cbd5e1;
+}
+
+.lighting-btn-small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* 提示条与空状态 */
+.lighting-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  color: #9a3412;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.lighting-banner svg {
+  flex: none;
+}
+
+.lighting-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 44px 20px;
+  color: #6b7280;
+  text-align: center;
+  background: #ffffff;
+  border: 1px dashed #d1d5db;
+  border-radius: 14px;
+}
+
+.lighting-empty p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.lighting-empty > svg {
+  color: #9ca3af;
+}
+
+/* 布局 */
+.lighting-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.lighting-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lighting-grid.is-offline {
+  opacity: 0.72;
+}
+
+.lighting-card {
+  min-width: 0;
+  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.lighting-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.lighting-card-head h2 {
+  margin: 0;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.lighting-card-desc {
+  margin: 2px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.lighting-range-hint {
+  flex: none;
+  padding: 2px 8px;
+  color: #6b7280;
+  font-size: 12px;
+  background: #f3f4f6;
+  border-radius: 999px;
+}
+
+.lighting-current-effect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 52%;
+  padding: 4px 10px;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+}
+
+.lighting-current-index {
+  flex: none;
+  color: #3b82f6;
+  font-variant-numeric: tabular-nums;
+}
+
+.lighting-current-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 搜索 */
+.lighting-search {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.lighting-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  color: #9ca3af;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.lighting-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 36px 0 34px;
+  color: #1f2937;
+  font: inherit;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  appearance: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lighting-search-input::-webkit-search-cancel-button,
+.lighting-search-input::-webkit-search-decoration {
+  display: none;
+}
+
+.lighting-search-input::placeholder {
+  color: #9ca3af;
+}
+
+.lighting-search-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.lighting-search-input:disabled {
+  color: #9ca3af;
+  background: #f9fafb;
+  cursor: not-allowed;
+}
+
+.lighting-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: #6b7280;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.lighting-search-clear:hover:not(:disabled) {
+  color: #111827;
+  background: #f3f4f6;
+}
+
+.lighting-search-clear:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 模式列表 */
+.lighting-effect-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
+  gap: 6px;
+  max-height: 440px;
+  padding: 2px 4px 2px 2px;
+  overflow-y: auto;
+  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-width: thin;
+}
+
+.lighting-effect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  color: #374151;
+  font: inherit;
+  text-align: left;
+  background: #f9fafb;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.lighting-effect:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
+.lighting-effect:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
+}
+
+.lighting-effect.is-selected {
+  color: #1d4ed8;
+  font-weight: 600;
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.lighting-effect:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lighting-effect-index {
+  flex: none;
+  color: #9ca3af;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lighting-effect.is-selected .lighting-effect-index {
+  color: #3b82f6;
+}
+
+.lighting-effect-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lighting-effect-check {
+  flex: none;
+  color: #2563eb;
+}
+
+.lighting-effect-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 12px;
+  color: #6b7280;
+  font-size: 13px;
+  text-align: center;
+  background: #f9fafb;
+  border: 1px dashed #d1d5db;
+  border-radius: 10px;
+}
+
+.lighting-effect-empty p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 滑杆 */
+.lighting-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lighting-slider-field + .lighting-slider-field {
+  margin-top: 18px;
+}
+
+.lighting-slider-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.lighting-slider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #374151;
+  font-weight: 550;
+}
+
+.lighting-slider-name svg {
+  color: #6b7280;
+}
+
+.lighting-slider-value {
+  color: #111827;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lighting-slider-value small {
+  color: #9ca3af;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.lighting-range {
+  width: 100%;
+  height: 6px;
+  margin: 6px 0;
+  background: #e5e7eb;
+  border-radius: 999px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.lighting-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.lighting-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+.lighting-range:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 6px;
+}
+
+.lighting-range:disabled {
+  cursor: not-allowed;
+}
+
+.lighting-range:disabled::-webkit-slider-thumb {
+  background: #93c5fd;
+  cursor: not-allowed;
+}
+
+.lighting-range:disabled::-moz-range-thumb {
+  background: #93c5fd;
+  cursor: not-allowed;
+}
+
+.lighting-tip {
+  margin: 10px 0 0;
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 颜色 */
+.lighting-color-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.lighting-color-input {
+  flex: none;
+  width: 64px;
+  height: 52px;
+  padding: 0;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.lighting-color-input::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.lighting-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 7px;
+}
+
+.lighting-color-input::-moz-color-swatch {
+  border: none;
+  border-radius: 7px;
+}
+
+.lighting-color-input:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.lighting-color-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lighting-color-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lighting-color-caption {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.lighting-color-code {
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.lighting-color-hsv {
+  color: #9ca3af;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lighting-hex-form {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #f3f4f6;
+}
+
+.lighting-field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.lighting-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lighting-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: #1f2937;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lighting-input::placeholder {
+  color: #9ca3af;
+}
+
+.lighting-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.lighting-input.has-error {
+  border-color: #dc2626;
+}
+
+.lighting-input.has-error:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.lighting-input:disabled {
+  color: #9ca3af;
+  background: #f9fafb;
+  cursor: not-allowed;
+}
+
+.lighting-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 8px 0 0;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.lighting-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.lighting-spin {
+  animation: lighting-spin 0.9s linear infinite;
+}
+
+@keyframes lighting-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .lighting-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lighting-effect-list {
+    max-height: 320px;
+  }
+}
+
+@media (max-width: 560px) {
+  .lighting-header {
+    flex-wrap: wrap;
+  }
+
+  .lighting-card {
+    padding: 16px;
+  }
+
+  .lighting-card-head {
+    flex-wrap: wrap;
+  }
+
+  .lighting-current-effect {
+    max-width: 100%;
+  }
+
+  .lighting-effect-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lighting-btn,
+  .lighting-effect,
+  .lighting-search-input,
+  .lighting-input {
+    transition: none;
+  }
+
+  .lighting-spin {
+    animation: none;
+  }
+}

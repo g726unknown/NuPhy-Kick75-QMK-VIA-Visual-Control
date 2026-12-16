@@ -1,0 +1,32 @@
+appId: app.kick75.control
+productName: Kick75 Control
+icon: build/icon.png
+afterPack: scripts/after-pack.cjs
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - "**/*.node"
+npmRebuild: true
+linux:
+  icon: build/icon.png
+  target:
+    - AppImage
+  category: Utility
+  synopsis: NuPhy Kick75 QMK/VIA configurator
+  description: Offline keymap, lighting and macro configuration for the NuPhy Kick75.
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}
+publish: null

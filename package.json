@@ -1,0 +1,48 @@
+{
+  "name": "kick75-control",
+  "version": "0.5.2",
+  "private": true,
+  "description": "A simple, offline NuPhy Kick75 QMK/VIA configurator for Windows and Linux",
+  "author": "Kick75 Control contributors",
+  "license": "MIT",
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "pack": "npm run build && electron-builder --dir",
+    "dist:linux": "npm run build && electron-builder --linux AppImage",
+    "dist:win": "npm run build && electron-builder --win nsis portable",
+    "dist:win:zip": "npm run build && electron-builder --win zip -c.win.signAndEditExecutable=false",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "node-hid": "^3.1.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "overrides": {
+    "@babel/core": "7.26.10",
+    "@babel/helpers": "7.26.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "typescript": "~5.7.2",
+    "vite": "^5.4.14",
+    "vitest": "^2.1.9"
+  }
+}

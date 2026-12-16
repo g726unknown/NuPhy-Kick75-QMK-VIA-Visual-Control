@@ -1,0 +1,17 @@
+node_modules/
+out/
+release/
+dist/
+coverage/
+*.log
+.DS_Store
+.vscode/
+.env
+.env.*
+# Local runtime data and personal backups (never publish)
+backups/
+firmware/backups/
+*.local.json
+firmware/**/*.kick75-control-backup
+__pycache__/
+*.pyc
