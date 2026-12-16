@@ -1,2 +1,2 @@
 # NuPhy Kick75 QMK/VIA Raw HID (USB interface 01) — logged-in desktop user access
-SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"

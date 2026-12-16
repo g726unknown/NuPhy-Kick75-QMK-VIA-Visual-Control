@@ -60,7 +60,7 @@
 ## Linux 权限记录（2026-12-16 更新）
 
 - 项目最初只安装 `TAG+="uaccess"` 的 udev 规则。`udevadm info` 能看到标签，但部分登录会话不会自动把 ACL 写入 `/dev/hidraw*`；在测试环境重启后问题复现，连接报错 `Failed to open a device with path '/dev/hidrawN'`。
-- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到 `ATTRS{bInterfaceNumber}=="01"` 的 Raw HID 接口。规则经 `udevadm test` 解析无警告。
+- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到接口 01。规则使用 `60-persistent-hidraw.rules` 设置的 `ENV{ID_USB_INTERFACE_NUM}=="01"` 判断接口，而没有使用 `ATTRS{bInterfaceNumber}`：同一条规则中的多个 `ATTRS{}` 必须匹配同一个父设备，而 `idVendor`/`idProduct` 在 USB 设备父节点、`bInterfaceNumber` 在 USB 接口父节点，混用会导致规则无法匹配。修复后已确认重启后 `/dev/hidrawN` 自动获得 `root:uucp 0660` 权限。
 - 测试环境当前节点经手动 `chgrp uucp /dev/hidrawN && chmod 0660 /dev/hidrawN` 后，属于 `uucp` 的普通用户通过 `os.open(..., O_RDWR | O_NONBLOCK)` 打开测试成功。后续重新插拔或重启时，规则会在设备加入事件中自动应用组权限。
 
 ## 仍需在真实设备上确认的部分

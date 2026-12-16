@@ -29,7 +29,7 @@ if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
   fi
   cat > "$RULE_PATH" <<EOF
 # NuPhy Kick75 QMK/VIA Raw HID (USB interface 01) — access for local user $TARGET_USER
-SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess", MODE="0660", GROUP="$TARGET_GROUP"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess", MODE="0660", GROUP="$TARGET_GROUP"
 EOF
   chmod 0644 "$RULE_PATH"
   echo "Installed rule granting group '$TARGET_GROUP' (user $TARGET_USER) access to Kick75 Raw HID."
