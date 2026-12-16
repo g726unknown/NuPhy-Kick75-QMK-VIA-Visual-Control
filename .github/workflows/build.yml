@@ -6,6 +6,12 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+  NPM_CONFIG_FETCH_TIMEOUT: "300000"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,7 +22,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config python3-setuptools
-      - run: npm ci
+      - name: Install dependencies
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if npm ci; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            delay=$((attempt * 10))
+            echo "npm ci failed (attempt $attempt), retrying in ${delay}s..."
+            sleep "$delay"
+          done
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -31,7 +50,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config python3-setuptools
-      - run: npm ci
+      - name: Install dependencies
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if npm ci; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            delay=$((attempt * 10))
+            echo "npm ci failed (attempt $attempt), retrying in ${delay}s..."
+            sleep "$delay"
+          done
       - run: npm run dist:linux
       - uses: actions/upload-artifact@v4
         with:
@@ -47,7 +79,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            npm ci
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            if ($attempt -eq 3) { exit $LASTEXITCODE }
+            $wait = $attempt * 10
+            Write-Host "npm ci failed (attempt $attempt), retrying in ${wait}s..."
+            Start-Sleep -Seconds $wait
+          }
       - run: npm run dist:win
       - uses: actions/upload-artifact@v4
         with:
