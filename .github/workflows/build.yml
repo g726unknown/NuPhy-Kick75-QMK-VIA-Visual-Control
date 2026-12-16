@@ -35,7 +35,7 @@ jobs:
               exit 0
             fi
             tail -n 40 "$log"
-            msg=$(grep -E 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' "$log" | tail -n 20 | tr '\n' '|' | cut -c1-1800)
+            msg=$(tail -n 30 "$log" | tr '\n' '|' | cut -c1-3000)
             echo "::error title=npm ci attempt ${attempt} failed::$msg"
             if [ "$attempt" -eq 3 ]; then
               exit "$status"
@@ -71,7 +71,7 @@ jobs:
               exit 0
             fi
             tail -n 40 "$log"
-            msg=$(grep -E 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' "$log" | tail -n 20 | tr '\n' '|' | cut -c1-1800)
+            msg=$(tail -n 30 "$log" | tr '\n' '|' | cut -c1-3000)
             echo "::error title=npm ci attempt ${attempt} failed::$msg"
             if [ "$attempt" -eq 3 ]; then
               exit "$status"
@@ -107,8 +107,8 @@ jobs:
               exit 0
             }
             Get-Content $log -Tail 40
-            $msg = ((Get-Content $log | Select-String -Pattern 'npm (error|ERR!|http fetch)|ECONNRESET|ETIMEDOUT' | Select-Object -Last 20 | Out-String).Trim() -replace "`r?`n", '|')
-            if ($msg.Length -gt 1800) { $msg = $msg.Substring(0, 1800) }
+            $msg = ((Get-Content $log -Tail 30 | Out-String).Trim() -replace "`r?`n", '|')
+            if ($msg.Length -gt 3000) { $msg = $msg.Substring(0, 3000) }
             Write-Host "::error title=npm ci attempt $attempt failed::$msg"
             if ($attempt -eq 3) { exit $code }
             $delay = $attempt * 10
