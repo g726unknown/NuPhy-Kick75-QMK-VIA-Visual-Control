@@ -57,11 +57,11 @@
 6. **STM32 DFU 写入耗时异常长。** 测试环境实测擦除和下载合计约 14 分钟（`dfu-util` 进度仍持续前进）；期间不能拔线或中断。后续恢复原厂固件预计同样较慢，建议插稳数据线并预留时间。
 7. **2.4G 接收器不提供 VIA Raw HID。** 实测接收器 `19f5:3247` 只有键盘/复合 HID 与厂商接口（Usage Page `0xFF51`、Usage `0x74`），没有 `0xFF60/0x61` Raw HID 接口，因此配置功能需使用 USB 有线模式。
 
-## Linux 权限记录（2026-12-16 更新）
+## Linux 权限记录（2026-12-17 更新）
 
 - 项目最初只安装 `TAG+="uaccess"` 的 udev 规则。`udevadm info` 能看到标签，但部分登录会话不会自动把 ACL 写入 `/dev/hidraw*`；在测试环境重启后问题复现，连接报错 `Failed to open a device with path '/dev/hidrawN'`。
-- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到接口 01。规则使用 `60-persistent-hidraw.rules` 设置的 `ENV{ID_USB_INTERFACE_NUM}=="01"` 判断接口，而没有使用 `ATTRS{bInterfaceNumber}`：同一条规则中的多个 `ATTRS{}` 必须匹配同一个父设备，而 `idVendor`/`idProduct` 在 USB 设备父节点、`bInterfaceNumber` 在 USB 接口父节点，混用会导致规则无法匹配。修复后已确认重启后 `/dev/hidrawN` 自动获得 `root:uucp 0660` 权限。
-- 测试环境当前节点经手动 `chgrp uucp /dev/hidrawN && chmod 0660 /dev/hidrawN` 后，属于 `uucp` 的普通用户通过 `os.open(..., O_RDWR | O_NONBLOCK)` 打开测试成功。后续重新插拔或重启时，规则会在设备加入事件中自动应用组权限。
+- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到接口 01。规则使用 `60-persistent-hidraw.rules` 设置的 `ENV{ID_USB_INTERFACE_NUM}=="01"` 判断接口，而没有使用 `ATTRS{bInterfaceNumber}`：同一条规则中的多个 `ATTRS{}` 必须匹配同一个父设备，而 `idVendor`/`idProduct` 在 USB 设备父节点、`bInterfaceNumber` 在 USB 接口父节点，混用会导致规则无法匹配。该混用问题曾导致重启后 `/dev/hidraw12` 退回 `root:root 0600`；修复后执行 `udevadm trigger --action=change --subsystem-match=hidraw`，`/dev/hidraw12` 自动变为 `root:uucp 0660`。
+- 修复后的节点已由属于 `uucp` 的普通用户通过 `os.open(..., O_RDWR)` 打开成功；其他 Kick75 接口仍保持 `root:root 0600`。如果机器上仍是旧规则，重新运行 `sudo sh packaging/linux/install-udev-rule.sh` 即可覆盖，无需手动 `chgrp`/`chmod`。
 
 ## 仍需在真实设备上确认的部分
 
