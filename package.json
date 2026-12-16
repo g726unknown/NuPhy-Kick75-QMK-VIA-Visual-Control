@@ -19,9 +19,9 @@
     "test:watch": "vitest",
     "pack": "npm run build && electron-builder --dir",
     "dist:linux": "npm run build && electron-builder --linux AppImage",
-    "dist:win": "npm run build && electron-builder --win nsis portable",
+    "dist:win": "npm run build && electron-builder --win nsis portable -c.npmRebuild=false",
     "dist:win:zip": "npm run build && electron-builder --win zip -c.win.signAndEditExecutable=false",
-    "postinstall": "electron-builder install-app-deps"
+    "postinstall": "node scripts/postinstall.cjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
