@@ -2,20 +2,20 @@
 
 **简体中文** | [English](README.en.md)
 
-> **和普通 VIA 驱动的区别**：普通 VIA 驱动（官方 VIA + 原厂固件）只提供通用的键位、灯光和宏配置。Kick75 Control 是面向 **NuPhy Kick75 QMK/VIA 版** 的离线独立桌面配置器（Linux / Windows），**刷入本项目 [`firmware/`](firmware/README.md) 扩展固件后**还能使用 VIA 没有的 Kick75 专属功能：
+> **Kick75 Control 和普通 VIA 有什么不同？**
 >
-> - **实时状态**：电量、充电、无线链路、系统开关与睡眠状态（经 USB 有线读取）。
-> - **Caps Lock 指示灯**：从右下角侧灯移到 Caps 键背光（默认青色），亮度可在灯光页 1–255 独立调节。
-> - **OpenCode Agent 状态灯**：右下角 5 颗侧灯显示工作、执行工具、输出文字、等待确认、完成、错误状态；空闲时自动恢复原厂侧灯/电量效果。
-> - **旋钮旋转方向映射**：原厂固件未向 VIA 开放，刷入扩展固件后可配置。
+> 普通 VIA 配原厂固件只能改键位、灯光和宏，且GUI界面相当简陋、难用。Kick75 Control 是给 **NuPhy Kick75 QMK/VIA 版** 做的离线桌面应用（Linux / Windows），这些基础配置同样支持；刷入 [`firmware/`](firmware/README.md) 里的扩展固件后，还会多出 VIA 本身没有的 Kick75 专属功能：
 >
-> **桌面端增强**：8 层可视化键位、43 种灯效、宏录制与编辑、完整 JSON 备份/恢复、VIA 格式导出/导入、自动备份、矩阵测试和连接诊断。不刷扩展固件也能正常使用键位、灯光、宏和配置备份。Agent 状态灯参考社区项目 [NuphyBar](https://github.com/itsmaiGe/NuphyBar) 的思路并独立实现，未复制其代码。
+> - **实时状态**：在设备页查看电量、充电、当前链路、系统开关和睡眠状态（经 USB 有线读取）。
+> - **Caps Lock 指示灯**：从右下角侧灯挪到 Caps 键背光（默认青色），亮度在灯光页单独调节，范围 1–255。
+> - **OpenCode Agent 状态灯**：右下角 5 颗侧灯显示工作、执行工具、输出文字、等待确认、完成、错误状态；空闲时自动恢复原厂的侧灯/电量效果。
+> - **旋钮旋转方向映射**：原厂固件没有向 VIA 开放，刷入扩展固件后即可配置。
+>
+> 桌面端本身也提供 8 层可视化键位、43 种灯效、宏录制与编辑、完整 JSON 备份/恢复、VIA 格式导出/导入、自动备份、矩阵测试和连接诊断；不刷扩展固件，键位、灯光、宏和配置备份也照常可用。Agent 状态灯参考了社区项目 [NuphyBar](https://github.com/itsmaiGe/NuphyBar) 的思路，由本项目独立实现，没有复制其代码。
 
-> 开发预览版：Linux 已在真实 Kick75 上验证，Windows 产物尚未实机验证。测试记录见 [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md)。
+> 开发预览版：Linux 已在真实 Kick75 上验证。测试记录见 [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md)。
 
 ## 界面预览
-
-以下截图来自软件内置的演示模式（模拟数据，不会写入真实键盘）：
 
 | 键位编辑 | 灯光与 Caps 亮度 |
 | --- | --- |

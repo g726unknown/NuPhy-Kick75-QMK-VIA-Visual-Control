@@ -2,20 +2,20 @@
 
 [简体中文](README.md) | **English**
 
-> **How it differs from the standard VIA driver**: the standard VIA driver (official VIA with stock firmware) only provides generic keymap, lighting and macro configuration. Kick75 Control is a standalone offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** (Linux / Windows). **After flashing the extension firmware in [`firmware/`](firmware/README.md)**, it also adds Kick75-specific features that VIA does not offer:
+> **What's different from standard VIA?**
 >
-> - **Live status**: battery, charging, wireless link, system switch and sleep state (read over USB wired connection).
-> - **Caps Lock indicator**: moved from the bottom-right side LEDs to the Caps key backlight (cyan by default), with independent 1–255 brightness on the Lighting page.
-> - **OpenCode Agent status light**: the five bottom-right side LEDs show working, tool running, outputting, waiting, complete and error states, restoring stock side-light/battery effects when idle.
-> - **Knob rotation direction mapping**: not exposed by stock firmware through VIA; unlocked by the extension firmware.
+> With stock firmware, standard VIA can only change keymaps, lighting and macros, and its GUI is quite bare-bones and awkward to use. Kick75 Control is an offline desktop app for the **NuPhy Kick75 QMK/VIA edition** (Linux / Windows) that supports those basics as well; after flashing the extension firmware in [`firmware/`](firmware/README.md), you also get Kick75-specific features that VIA itself doesn't have:
 >
-> **Desktop extras**: graphical 8-layer keymaps, 43 lighting effects, macro recording and editing, full JSON backup/restore, VIA-format export/import, automatic backups, matrix testing and connection diagnostics. Keymaps, lighting, macros and profile backups work without the extension firmware. The Agent status light is inspired by the community project [NuphyBar](https://github.com/itsmaiGe/NuphyBar) and implemented independently without copying its code.
+> - **Live status**: battery, charging, wireless link, system switch and sleep state on the Device page (read over a USB wired connection).
+> - **Caps Lock indicator**: moved from the bottom-right side LEDs to the Caps key backlight (cyan by default), with its own 1–255 brightness control on the Lighting page.
+> - **OpenCode Agent status light**: the five bottom-right side LEDs show working, tool running, outputting, waiting, complete and error states; when idle, the stock side-light/battery effects return automatically.
+> - **Knob rotation direction mapping**: not exposed to VIA by stock firmware; configurable once the extension firmware is flashed.
+>
+> The desktop app also includes 8-layer visual keymaps, 43 lighting effects, macro recording and editing, full JSON backup/restore, VIA-format export/import, automatic backups, matrix testing and connection diagnostics. Keymaps, lighting, macros and profile backups work without the extension firmware. The Agent status light is inspired by the community project [NuphyBar](https://github.com/itsmaiGe/NuphyBar) and implemented independently without copying its code.
 
-> Development preview: verified on real Kick75 hardware on Linux; Windows artifacts are not yet verified on hardware. See [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md) for test records.
+> Development preview: verified on real Kick75 hardware on Linux. See [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md) for test records.
 
 ## Screenshots
-
-Screenshots from the built-in demo mode (simulated data, no writes to a real keyboard):
 
 | Keymap editor | Lighting and Caps brightness |
 | --- | --- |
