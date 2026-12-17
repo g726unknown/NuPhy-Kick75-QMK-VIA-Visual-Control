@@ -60,13 +60,52 @@
 ## Linux 权限记录（2026-12-17 更新）
 
 - 项目最初只安装 `TAG+="uaccess"` 的 udev 规则。`udevadm info` 能看到标签，但部分登录会话不会自动把 ACL 写入 `/dev/hidraw*`；在测试环境重启后问题复现，连接报错 `Failed to open a device with path '/dev/hidrawN'`。
-- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到接口 01。规则使用 `60-persistent-hidraw.rules` 设置的 `ENV{ID_USB_INTERFACE_NUM}=="01"` 判断接口，而没有使用 `ATTRS{bInterfaceNumber}`：同一条规则中的多个 `ATTRS{}` 必须匹配同一个父设备，而 `idVendor`/`idProduct` 在 USB 设备父节点、`bInterfaceNumber` 在 USB 接口父节点，混用会导致规则无法匹配。该混用问题曾导致重启后 `/dev/hidraw12` 退回 `root:root 0600`；修复后执行 `udevadm trigger --action=change --subsystem-match=hidraw`，`/dev/hidraw12` 自动变为 `root:uucp 0660`。
-- 修复后的节点已由属于 `uucp` 的普通用户通过 `os.open(..., O_RDWR)` 打开成功；其他 Kick75 接口仍保持 `root:root 0600`。如果机器上仍是旧规则，重新运行 `sudo sh packaging/linux/install-udev-rule.sh` 即可覆盖，无需手动 `chgrp`/`chmod`。
+- 已将 `packaging/linux/install-udev-rule.sh` 改为在 `uaccess` 之外同时设置 `MODE="0660"` 和 `GROUP="uucp"`（自动选择当前用户所在的 `uucp` / `plugdev` / `dialout` 系统设备组，找不到则回退主组），并将匹配收窄到接口 01。规则使用 `60-persistent-hidraw.rules` 设置的 `ENV{ID_USB_INTERFACE_NUM}=="01"` 判断接口，而没有使用 `ATTRS{bInterfaceNumber}`：同一条规则中的多个 `ATTRS{}` 必须匹配同一个父设备，而 `idVendor`/`idProduct` 在 USB 设备父节点、`bInterfaceNumber` 在 USB 接口父节点，混用会导致规则无法匹配。该混用问题曾导致重启后有线 Raw HID 节点退回 `root:root 0600`；修复后执行 `udevadm trigger --action=change --subsystem-match=hidraw`，节点自动变为 `root:uucp 0660`。
+- 设备枚举顺序变化会改变节点名（后续启动中有线 Raw HID 为 `/dev/hidraw4`，2.4G 接收器键盘接口为 `/dev/hidraw12`），因此规则始终按 VID/PID/接口号匹配，不依赖固定节点名。
+- 2026-12-17 为 Agent 状态灯的无线通道新增 2.4G 接收器规则：`19f5:3247` 的键盘接口（USB interface 00）。安装更新后的脚本后，该节点自动为 `root:uucp 0660`，普通用户可通过 `os.open(..., O_RDWR)` 及 `node-hid HIDAsync.open` / `write([reportId, ledByte])` 成功写入；接收器其他接口仍保持 `root:root 0600`。
+- 同时新增蓝牙 HID 键盘接口规则（HID 总线 `0005`、厂商 `19F5`、`HID_NAME` 含 `NuPhy*Kick75*`），同样授予 `root:uucp 0660`；该规则的匹配属性需在键盘切到蓝牙模式后实机确认。
+- 如果机器上仍是旧规则，重新运行 `sudo sh packaging/linux/install-udev-rule.sh` 即可覆盖，无需手动 `chgrp`/`chmod`。
+
+## Agent 状态灯与 Caps 键指示灯扩展（2026-12-17）
+
+| 项目 | 状态 | 实际结果 |
+| --- | --- | --- |
+| 固件独立子代理审查 | 通过后修正 | 首次审查发现 `rf.c` 的 `0xf8` LED 掩码会丢弃 `0x08/0x10` 位、数字雨等非分块灯效会跳过 Caps 键覆盖、USB 超时后的 GET/SET 语义、状态有效标记未绑定 link mode、切换链路时旧翻转位残留、热循环重复写入、用户高级指示钩子被覆盖等问题。均已修正并由同一子代理复核；复核指出的“链路切换时旧 toggle 位”问题也已改为以当前位初始化并等待新的翻转沿 |
+| 固件编译 | 通过 | 同一官方 QMK 提交 `f1856912`，`arm-none-eabi-gcc 16.2.0`、QMK CLI 1.2.0；新固件 `66132 B`（ELF text `64142` + data `1972`，bss `14408`），SHA-256 `623f3535dd5f0f60c586b1a8f16551b40e5f908efccaa2571de578cc1d038297`；强符号 `via_custom_value_command_kb`、`rgb_matrix_indicators_advanced_kb` 已确认 |
+| 桌面端测试 | 通过 | TypeScript 类型检查通过；7 个测试文件、40 项测试全部通过（新增 Agent 状态机/无线位编码、HID LED 报告描述符解析、VIA `0x16` 命令测试） |
+| OpenCode 插件（V2.5.1） | 通过 | 插件安装到 `~/.config/opencode/plugins/kick75-control.js`，OpenCode 热加载成功；本地事件日志只包含生命周期类型、会话/请求标识与时间戳，不含提示词、回复或工具参数。CDP 实测桌面端能读取事件并将自动状态切到“执行工具”（同时有 2 个活跃会话）；手动预览与恢复自动状态流程正常 |
+| 旧固件兼容 | 通过 | 在尚未刷入新版固件的键盘上，桌面端正确显示“不支持（需刷固件）”及 `需刷新版固件`，不会误发 Agent 状态；状态/配置功能不受影响 |
+| 2.4G 接收器权限与 HID 描述符 | 通过 | 新 udev 规则授权 `19f5:3247` 的 USB 接口 00 后，节点为 `root:uucp 0660`；解析报告描述符得到键盘 LED 输出报告 Report ID `0`（1 字节，5 个 LED 位 + 3 补齐位）；普通用户通过 `node-hid HIDAsync.open` + `write([0, 0])` 成功写入 2 字节。接口 01/02 仍保持 `root:root 0600` |
+| 固件刷写 | 通过 | 使用 `sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D backups/kick75-control-agent-light-20261217.bin` 刷入；显式匹配 STM32 DFU，未选择同时接入的其他 DFU 设备；日志确认 `Download done`、`File downloaded successfully`、`FLASH_EXIT=0`。刷后停在 `dfuMANIFEST`，按要求拔掉键盘 USB 等 1 秒后正常插回，重新枚举为 `19f5:32d5` |
+| 刷后固件协议 | 通过 | 直接通过 Raw HID 验证：`GET 0x16` 返回 `version=1, state=0, flags=0x03, reserved=0`；写入状态 `1→2→3→4→5→6→0`，每次响应与 GET 读回一致；写入 `1` 后等待 5.6 秒，GET 回落为 `state=0`（USB 心跳超时）；旧状态 `GET 0x15` 仍为版本 2，返回 `battery=100, chargeRaw=3, linkMode=4, rfState=4, sysState=0xA1, sleep=1, flags=31` |
+| 刷后配置恢复 | 通过 | 刷写前已把当前配置保存到仓库之外；刷后通过新版 AppImage 恢复并逐项比对：8 层键位、8 层旋钮映射、16 槽宏、灯光 effect/speed/hue/saturation 完全一致，亮度读回在量化容差内 |
+| 新版 AppImage 与协议识别 | 通过 | AppImage 使用 `--appimage-extract-and-run` 启动成功；连接后识别 `agentLightSupported: true`、`agentCapsOnCapsKey: true`；Agent 页显示“支持新协议”“已移动到 Caps 键（青色）”，无线能力标志存在；手动预览“等待确认”后界面显示与读回一致，恢复自动后回到当前 OpenCode 任务状态（当时为“执行工具”），无错误提示 |
+| 第二轮固件刷写 | 通过 | 刷入 `backups/kick75-control-agent-light-20261217-v2.bin`（`66500 B`，SHA-256 `02abc448f4205a1f6a4cf946120b920eb29503e49fabf6f69c66cb1458dcc2b3`）；`dfu-util -d 0483:df11` 报告 `File downloaded successfully`；同样经过手动拔插退出 `dfuMANIFEST` 并重新枚举 |
+| 第二轮固件协议（USB） | 通过 | 原始 HID 验证：首轮初始化 `state=0`；状态 0–6 写入/读回全部一致；写入 1 后等待 5.6 秒读回 0（USB 超时）；状态 `0x15` 仍为版本 2 且速率字段正常；Caps 亮度 `0x17` 初始 255，SET 200 后 GET 200，SET 255 后 GET 255；旧固件兼容返回不支持的路径已由单元测试覆盖 |
+| Caps 亮度设置与 UI | 通过 | 刷后配置恢复一致；新版 AppImage 灯光页显示“Caps 指示灯”卡片，滑杆 1–255、初值 255；通过 CDP 将滑杆改为 220 再恢复 255，界面无错误提示；用户实测 Caps 键指示灯明显更亮且可调 |
+| Agent 侧灯闪烁修复 | 通过（用户实测） | 第二版固件在 USB 模式下侧灯稳定显示当前状态，不再快速闪烁；Agent 页手动预览各状态正常 |
+| 2.4G 模式 Agent 与 Caps | 通过（用户实测） | 第二版固件 + 新桌面端下，切换键盘到 2.4G 后 Agent 侧灯能正常工作，Caps 键指示正常；桌面端通过 `link_mode` 切换无线通道并使用低 3 位符号序列协议 |
+| 蓝牙模式无线 Agent / Caps | 未测试 | 协议、主机蓝牙目标过滤和 Linux 蓝牙 udev 规则已实现，但用户未切到蓝牙模式验证；蓝牙 PID/udev 匹配属性仍需实机确认 |
+| Windows / 无线电池读数 | 未验证 | 继续保留原有 Windows 未实机验证与无线模式电量未验证说明 |
+
+### 第一轮实机反馈与修复（2026-12-17）
+
+第一版固件（`66132 B`）的实机验证结果：Caps 键指示灯与 USB Agent 状态可工作，但发现三项问题，已修正并进入第二轮审查：
+
+1. **Agent 侧灯快速闪烁**：Agent 渲染有 10 ms 计算节流，节流跳过的循环里 `side.c` 原厂侧灯/电量/RF 函数仍会写入侧灯，导致同一缓冲中 Agent 颜色与原厂颜色交替。修复为“颜色按 ≤10 ms 更新缓存，但每个 housekeeping 循环都写回 5 颗侧灯”，保证原厂写入后总被 Agent 颜色覆盖。
+2. **Caps 键指示灯太暗**：原固定颜色 `(0,128,128)` 只有半亮度。新增 `0x17` 配置命令和灯光页“Caps 指示灯亮度”滑杆（`1–255`，默认 `255`），单独控制 Caps 键亮度且不受主灯亮度影响；持久化到既有未使用的 `user_config.retain2` 字节（EEPROM 布局不变，既有 `0` 按默认 `255` 处理）。
+3. **2.4G 模式 Agent 不工作**：两个原因并修复：
+   - 键盘插着 USB 进入 2.4G 时 VIA/USB 仍可枚举，桌面端误以为应走 USB 通道；现在桌面端轮询 `0x15` 状态中的 `link_mode`，为 `0/1–3` 时切换到 2.4G / 蓝牙 HID 通道，并按模式选择对应目标。
+   - 无线协议改为只使用原厂低 3 个 LED 位（Num/Caps/Scroll）：Caps 位保留 `0x02`，其余两位组成 4 个符号，每个状态用 3 个互不相同符号的循环表示；固件按规范旋转查表并要求连续 3 个窗口一致才更新，1200 ms 无符号变化回空闲。桌面端约每 120 ms 发送一个符号，并缓存 Caps 状态（每 500 ms 异步刷新）避免阻塞。
+   - 补充：无线传输分辨率按 HID 总线（USB/蓝牙）判定目标，Linux 上可正确区分有线键盘接口、2.4G 接收器和蓝牙 HID；蓝牙接口仍需实机确认 PID/权限。
+
+第二轮固件编译产物：`66500 B`（SHA-256 `02abc448f4205a1f6a4cf946120b920eb29503e49fabf6f69c66cb1458dcc2b3`）。独立子代理复审确认协议、EEPROM 与编译结果一致并认为可刷写；主机侧指出的 Caps 状态阻塞、无线目标传递、蓝牙过滤和重复提交问题也已修复。第二轮已刷写成功并恢复配置；用户实测确认 USB 下侧灯不再闪烁、Caps 指示灯亮度可调且明显变亮、2.4G 模式下 Agent 状态灯与 Caps 指示正常；蓝牙模式未测试。
 
 ## 仍需在真实设备上确认的部分
 
 - 物理按键改键后的实际打字效果、宏绑定后的实际输出、矩阵测试逐键高亮。
-- 无线（2.4G / 蓝牙）模式及非充电状态下的电量读数与切换行为：本次仅在 USB 有线模式下验证扩展状态；另注意 NuPhy 原厂 `rf.c` 在检测到充电位时会把电量强制为 `100`，因此插 USB 充电时显示 `100% · 充电中` 属于原厂固件逻辑，扩展只如实上报。
+- 蓝牙模式无线 Agent 状态灯 / Caps 指示与 Linux 蓝牙 udev 规则匹配属性（协议已实现，尚未实机测试）。
+- 无线（2.4G / 蓝牙）模式及非充电状态下的电量读数与切换行为：目前仅在 USB 有线模式下验证扩展状态；另注意 NuPhy 原厂 `rf.c` 在检测到充电位时会把电量强制为 `100`，因此插 USB 充电时显示 `100% · 充电中` 属于原厂固件逻辑，扩展只如实上报。
 - Windows 打包产物在 Windows 上的启动与 Raw HID 访问。
 - 软件内“EEPROM 重置”按钮。
 

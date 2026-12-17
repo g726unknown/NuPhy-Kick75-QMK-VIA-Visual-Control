@@ -1,50 +1,95 @@
 /*
- * Kick75 Control optional read-only status extension.
+ * Kick75 Control optional read-only status + Agent light extension.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Uses VIA's keyboard-level custom channel 0. QMK's stock RGB Matrix
  * channel 3 remains entirely owned by quantum/via.c.
  */
 #include "ansi.h"
+#include "kick75_agent_light.h"
 #include "timer.h"
 
 #ifdef VIA_ENABLE
 #include "via.h"
 #endif
 
-#define KICK75_VALUE_STATUS_V2 0x15
-#define KICK75_STATUS_VERSION 2
+#define KICK75_VALUE_STATUS_V2   0x15
+#define KICK75_VALUE_AGENT_STATE 0x16
+#define KICK75_VALUE_CAPS_LIGHT  0x17
+#define KICK75_STATUS_VERSION    2
+
+#define KICK75_AGENT_FLAG_CAPS_ON_CAPS_KEY 0x01
+#define KICK75_AGENT_FLAG_WIRELESS_STATE   0x02
 
 extern DEV_INFO_STRUCT dev_info;
 extern user_config_t user_config;
 
 /* Written from the RF/main context, read from the VIA command handler. */
-static volatile bool kick75_status_valid = false;
+static volatile bool    kick75_status_valid      = false;
+static volatile uint8_t kick75_status_valid_mode = 0xFF;
 
 /* Called only after rf.c accepts a matching RF status packet. */
 void kick75_rf_status_mark_valid(void) {
-    kick75_status_valid = true;
+    kick75_status_valid      = true;
+    kick75_status_valid_mode = dev_info.link_mode;
 }
 
 #ifdef VIA_ENABLE
 static uint16_t kick75_status_sequence = 0;
 
 void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
+    if (length >= 4 && data[1] == id_custom_channel && data[2] == KICK75_VALUE_AGENT_STATE) {
+        if (data[0] == id_custom_get_value) {
+            if (length < 8) {
+                data[0] = id_unhandled;
+                return;
+            }
+            data[3] = KICK75_AGENT_PROTOCOL_VERSION;
+            data[4] = kick75_agent_get_usb_state();
+            data[5] = KICK75_AGENT_FLAG_CAPS_ON_CAPS_KEY | KICK75_AGENT_FLAG_WIRELESS_STATE;
+            data[6] = 0;
+            data[7] = 0;
+            return;
+        }
+        if (data[0] == id_custom_set_value) {
+            kick75_agent_set_usb_state(data[3]);
+            data[3] = kick75_agent_get_usb_state();
+            return;
+        }
+        data[0] = id_unhandled;
+        return;
+    }
+
+    if (length >= 4 && data[1] == id_custom_channel && data[2] == KICK75_VALUE_CAPS_LIGHT) {
+        if (data[0] == id_custom_get_value) {
+            if (length < 6) {
+                data[0] = id_unhandled;
+                return;
+            }
+            data[3] = KICK75_CAPS_LIGHT_PROTOCOL_VERSION;
+            data[4] = kick75_agent_get_caps_brightness();
+            data[5] = 0;
+            return;
+        }
+        if (data[0] == id_custom_set_value) {
+            kick75_agent_set_caps_brightness(data[3]);
+            data[3] = kick75_agent_get_caps_brightness();
+            return;
+        }
+        data[0] = id_unhandled;
+        return;
+    }
+
     if (length < 19 || data[1] != id_custom_channel || data[2] != KICK75_VALUE_STATUS_V2 || data[0] != id_custom_get_value) {
         data[0] = id_unhandled;
         return;
     }
 
-    // Invalidate the cached reading when the selected link mode changes; wait
-    // for the next valid RF status packet before reporting battery again.
-    static uint8_t last_link_mode = 0xFF;
-    if (last_link_mode != dev_info.link_mode) {
-        last_link_mode = dev_info.link_mode;
-        kick75_status_valid = false;
-    }
+    const bool status_valid = kick75_status_valid && kick75_status_valid_mode == dev_info.link_mode;
+    if (!status_valid) kick75_status_valid = false;
 
     uint8_t flags = 0;
-    if (kick75_status_valid) flags |= (1 << 0);
+    if (status_valid) flags |= (1 << 0);
     if (dev_info.rf_charge & 0x01) flags |= (1 << 1);
     if (dev_info.rf_charge == 0x03) flags |= (1 << 2);
     if (dev_info.link_mode == LINK_USB || dev_info.rf_state == RF_CONNECT) flags |= (1 << 3);
@@ -55,7 +100,7 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
 
     data[3] = KICK75_STATUS_VERSION;
     data[4] = flags;
-    data[5] = kick75_status_valid ? dev_info.rf_baterry : 0xFF;
+    data[5] = status_valid ? dev_info.rf_baterry : 0xFF;
     data[6] = dev_info.rf_charge;
     data[7] = dev_info.link_mode;
     data[8] = dev_info.rf_state;

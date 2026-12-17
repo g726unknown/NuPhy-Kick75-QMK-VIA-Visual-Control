@@ -22,6 +22,22 @@ const api: KeyboardApi = {
   loadProfile: (protocolVersion) => ipcRenderer.invoke('profile:load', protocolVersion),
   backupProfile: (profile) => ipcRenderer.invoke('profile:backup', profile),
   resetEeprom: () => ipcRenderer.invoke('device:reset'),
+  getAgentStatus: () => ipcRenderer.invoke('agent:status'),
+  setAgentSettings: (patch) => ipcRenderer.invoke('agent:settings', patch),
+  setAgentManualState: (state) => ipcRenderer.invoke('agent:manual', state),
+  installOpencodePlugin: () => ipcRenderer.invoke('agent:install-opencode'),
+  getCapsBrightness: () => ipcRenderer.invoke('caps-light:get'),
+  setCapsBrightness: (value) => ipcRenderer.invoke('caps-light:set', value),
+  onAgentStatus: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) => callback(status);
+    ipcRenderer.on('agent:status', listener);
+    return () => ipcRenderer.removeListener('agent:status', listener);
+  },
+  onConnection: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, connection: Parameters<typeof callback>[0]) => callback(connection);
+    ipcRenderer.on('device:connection', listener);
+    return () => ipcRenderer.removeListener('device:connection', listener);
+  },
   onDisconnect: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, message: string) => callback(message);
     ipcRenderer.on('device:disconnect', listener);

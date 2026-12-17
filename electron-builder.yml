@@ -9,6 +9,9 @@ files:
   - package.json
 asarUnpack:
   - "**/*.node"
+extraResources:
+  - from: build/icon.png
+    to: icon.png
 npmRebuild: true
 linux:
   icon: build/icon.png

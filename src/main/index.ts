@@ -1,11 +1,54 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron';
+import { app, shell, BrowserWindow, ipcMain, Tray, Menu, nativeImage } from 'electron';
 import { join } from 'node:path';
 import { HidService } from './hid-service';
+import { AgentController } from './agent-controller';
 import { saveProfile, loadProfile, backupProfile } from './profile-store';
-import type { KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
+import type { AgentRuntimeStatus, KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
+
+// Keep the Electron userData directory aligned with the OpenCode plugin's
+// journal path in both development (electron out/main/index.js) and packaged runs.
+app.setPath('userData', join(app.getPath('appData'), 'kick75-control'));
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let agent: AgentController | undefined;
+let isQuitting = false;
+let cleaningUp = false;
+
 const hid = new HidService((message) => mainWindow?.webContents.send('device:disconnect', message));
+hid.onConnectionChange = (connection) => {
+  mainWindow?.webContents.send('device:connection', connection);
+  agent?.notifyConnectionChanged();
+};
+
+function showWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray(): void {
+  try {
+    const iconPath = app.isPackaged
+      ? join(process.resourcesPath, 'icon.png')
+      : join(import.meta.dirname, '../../build/icon.png');
+    const image = nativeImage.createFromPath(iconPath);
+    tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image.resize({ width: 18, height: 18 }));
+    tray.setToolTip('Kick75 Control');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '显示 Kick75 Control', click: showWindow },
+      { type: 'separator' },
+      { label: '退出', click: () => { isQuitting = true; app.quit(); } },
+    ]));
+    tray.on('click', showWindow);
+  } catch {
+    tray = null;
+  }
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -25,6 +68,12 @@ function createWindow(): void {
     },
   });
   mainWindow.on('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && tray && agent?.getBackgroundEnabled()) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);
@@ -40,8 +89,14 @@ function registerIpc(): void {
     return mainWindow;
   };
   ipcMain.handle('device:list', () => hid.listDevices());
-  ipcMain.handle('device:connect', (_event, path?: string) => hid.connect(path));
-  ipcMain.handle('device:disconnect', () => hid.disconnect());
+  ipcMain.handle('device:connect', (_event, path?: string) => {
+    agent?.resumeAutoConnect();
+    return hid.connect(path);
+  });
+  ipcMain.handle('device:disconnect', () => {
+    agent?.suppressAutoConnect();
+    return hid.disconnect();
+  });
   ipcMain.handle('device:connection', () => hid.getConnection());
   ipcMain.handle('keymap:get', (_event, layer: number) => hid.getKeymap(layer));
   ipcMain.handle('keymap:set', (_event, layer: number, row: number, col: number, keycode: number) => hid.setKey(layer, row, col, keycode));
@@ -59,16 +114,43 @@ function registerIpc(): void {
   ipcMain.handle('profile:load', (_event, protocol: number) => loadProfile(ownerWindow(), protocol));
   ipcMain.handle('profile:backup', (_event, profile: ProfileFile) => backupProfile(profile));
   ipcMain.handle('device:reset', () => hid.resetEeprom());
+  ipcMain.handle('agent:status', () => agent?.getStatus());
+  ipcMain.handle('agent:settings', (_event, patch) => agent ? agent.setSettings(patch) : null);
+  ipcMain.handle('agent:manual', (_event, state) => agent ? agent.setManualState(state) : null);
+  ipcMain.handle('agent:install-opencode', () => agent ? agent.installPlugin() : null);
+  ipcMain.handle('caps-light:get', () => hid.getCapsBrightness());
+  ipcMain.handle('caps-light:set', (_event, value: number) => hid.setCapsBrightness(value));
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setAppUserModelId('app.kick75.control');
   registerIpc();
   createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  createTray();
+  agent = new AgentController(hid);
+  agent.on('change', (status: AgentRuntimeStatus) => {
+    mainWindow?.webContents.send('agent:status', status);
+  });
+  await agent.start().catch(() => undefined);
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showWindow();
+  });
+});
+
+app.on('before-quit', (event) => {
+  if (cleaningUp) return;
+  isQuitting = true;
+  event.preventDefault();
+  cleaningUp = true;
+  void (async () => {
+    try { await agent?.shutdown(); } catch { /* Best effort. */ }
+    try { await hid.disconnect(); } catch { /* Best effort. */ }
+    tray?.destroy();
+    app.quit();
+  })();
 });
 
 app.on('window-all-closed', () => {
-  void hid.disconnect();
   if (process.platform !== 'darwin') app.quit();
 });

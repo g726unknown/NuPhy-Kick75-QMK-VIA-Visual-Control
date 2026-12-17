@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Battery, Cable, Keyboard as KeyboardIcon, Lightbulb, Plug, RefreshCw, Save, ScrollText, Usb, X } from 'lucide-react';
+import { Battery, Bot, Cable, Keyboard as KeyboardIcon, Lightbulb, Plug, RefreshCw, Save, ScrollText, Usb, X } from 'lucide-react';
 import KeymapPage from './pages/KeymapPage';
 import LightingPage from './pages/LightingPage';
 import MacrosPage from './pages/MacrosPage';
 import ProfilesPage from './pages/ProfilesPage';
 import DevicePage from './pages/DevicePage';
+import AgentPage from './pages/AgentPage';
 import { getKeyboardApi, isDemoMode } from './api';
 import { createDefaultKeymaps } from '../shared/default-keymap';
 import { makeProfile } from '../shared/profile';
@@ -19,6 +20,7 @@ const navigation = [
   { id: 'macros' as const, label: '宏', icon: ScrollText },
   { id: 'profiles' as const, label: '配置', icon: Save },
   { id: 'device' as const, label: '设备', icon: Usb },
+  { id: 'agent' as const, label: 'Agent', icon: Bot },
 ];
 
 export default function App() {
@@ -32,6 +34,7 @@ export default function App() {
   const [keymap, setKeymap] = useState<number[][] | null>(demoKeymaps[0]);
   const [encoders, setEncoders] = useState<Array<{ clockwise: number; counterclockwise: number }> | null>([{ clockwise: 0xa9, counterclockwise: 0xaa }]);
   const [lighting, setLighting] = useState<LightingState | null>({ brightness: 180, effect: 1, speed: 110, hue: 145, saturation: 220 });
+  const [capsBrightness, setCapsBrightness] = useState<number | null>(null);
   const [macros, setMacros] = useState<MacroState | null>(null);
   const [status, setStatus] = useState<KeyboardStatus | null>(null);
   const demo = isDemoMode();
@@ -60,7 +63,14 @@ export default function App() {
   }, [connection.connected, run]);
 
   const loadLighting = useCallback(async () => {
-    if (connection.connected) await run(async () => setLighting(await api.getLighting()));
+    if (!connection.connected) return;
+    await run(async () => {
+      const [nextLighting, nextCaps] = await Promise.all([
+        api.getLighting(), api.getCapsBrightness().catch(() => null),
+      ]);
+      setLighting(nextLighting);
+      setCapsBrightness(nextCaps);
+    });
   }, [connection.connected, run]);
 
   const loadMacros = useCallback(async () => {
@@ -69,10 +79,10 @@ export default function App() {
 
   const reloadAll = useCallback(async () => {
     if (!connection.connected) return;
-    const [nextKeymap, nextEncoders, nextLighting, nextMacros] = await Promise.all([
-      api.getKeymap(layer), api.getEncoders(layer), api.getLighting(), api.getMacros(),
+    const [nextKeymap, nextEncoders, nextLighting, nextMacros, nextCaps] = await Promise.all([
+      api.getKeymap(layer), api.getEncoders(layer), api.getLighting(), api.getMacros(), api.getCapsBrightness().catch(() => null),
     ]);
-    setKeymap(nextKeymap); setEncoders(nextEncoders); setLighting(nextLighting); setMacros(nextMacros);
+    setKeymap(nextKeymap); setEncoders(nextEncoders); setLighting(nextLighting); setMacros(nextMacros); setCapsBrightness(nextCaps);
   }, [connection.connected, layer]);
 
   const connect = async (path?: string) => {
@@ -82,8 +92,9 @@ export default function App() {
       setConnection(next);
       const selectedLayer = 0;
       setLayer(selectedLayer);
-      const [nextKeymap, nextEncoders, nextLighting, nextMacros, initialStatus] = await Promise.all([
+      const [nextKeymap, nextEncoders, nextLighting, nextMacros, initialStatus, nextCaps] = await Promise.all([
         api.getKeymap(selectedLayer), api.getEncoders(selectedLayer), api.getLighting(), api.getMacros(), api.getStatus(),
+        api.getCapsBrightness().catch(() => null),
       ]);
       let nextStatus = initialStatus;
       if (next.firmwareExtension && !nextStatus?.batteryKnown) {
@@ -93,7 +104,7 @@ export default function App() {
           if (refreshed) nextStatus = refreshed;
         }
       }
-      setKeymap(nextKeymap); setEncoders(nextEncoders); setLighting(nextLighting); setMacros(nextMacros); setStatus(nextStatus);
+      setKeymap(nextKeymap); setEncoders(nextEncoders); setLighting(nextLighting); setMacros(nextMacros); setStatus(nextStatus); setCapsBrightness(nextCaps);
       setDeviceModal(false);
       setPage('keymap');
       notify('success', 'Kick75 已连接，配置已从键盘读取');
@@ -111,12 +122,45 @@ export default function App() {
     await api.disconnect();
     setConnection({ connected: false });
     setStatus(null);
+    setCapsBrightness(null);
   }, '键盘已断开');
 
   useEffect(() => api.onDisconnect((message) => {
     setConnection((current) => ({ ...current, connected: false, error: message }));
     notify('error', `键盘连接已中断：${message}`);
   }), [notify]);
+
+  useEffect(() => {
+    let active = true;
+    const syncConnection = async (next: ConnectionInfo) => {
+      if (!active) return;
+      setConnection(next);
+      if (!next.connected) {
+        setStatus(null);
+        setCapsBrightness(null);
+        return;
+      }
+      try {
+        const [nextKeymap, nextEncoders, nextLighting, nextMacros, nextStatus, nextCaps] = await Promise.all([
+          api.getKeymap(0), api.getEncoders(0), api.getLighting(), api.getMacros(), api.getStatus(),
+          api.getCapsBrightness().catch(() => null),
+        ]);
+        if (!active) return;
+        setLayer(0);
+        setKeymap(nextKeymap);
+        setEncoders(nextEncoders);
+        setLighting(nextLighting);
+        setMacros(nextMacros);
+        setStatus(nextStatus);
+        setCapsBrightness(nextCaps);
+      } catch {
+        // The connection may have closed while reading data.
+      }
+    };
+    void api.getConnection().then((next) => { if (next.connected) void syncConnection(next); }).catch(() => undefined);
+    const unsubscribe = api.onConnection((next) => { void syncConnection(next); });
+    return () => { active = false; unsubscribe(); };
+  }, []);
 
   useEffect(() => {
     if (!connection.connected || !connection.firmwareExtension) return;
@@ -163,7 +207,26 @@ export default function App() {
           await api.setEncoder(targetLayer, id, clockwise, code);
           setEncoders((current) => current?.map((encoder, index) => index === id ? { ...encoder, [clockwise ? 'clockwise' : 'counterclockwise']: code } : encoder) ?? null);
         }, '旋钮键位已保存')} onReload={() => loadLayer(layer)} onError={(message) => notify('error', message)} />}
-        {page === 'lighting' && <LightingPage connected={connection.connected} value={lighting} busy={busy} onChange={(patch) => run(async () => setLighting(await api.setLighting(patch)), '灯光设置已保存')} onReload={loadLighting} />}
+        {page === 'lighting' && <LightingPage
+          connected={connection.connected}
+          value={lighting}
+          capsBrightness={capsBrightness}
+          busy={busy}
+          onChange={(patch) => run(async () => setLighting(await api.setLighting(patch)), '灯光设置已保存')}
+          onReload={loadLighting}
+          onCapsBrightnessChange={async (value) => {
+            setBusy(true);
+            try {
+              const confirmed = await api.setCapsBrightness(value);
+              setCapsBrightness(confirmed);
+              notify('success', `Caps 指示灯亮度已设为 ${confirmed}`);
+              return confirmed;
+            } catch (error) {
+              notify('error', error instanceof Error ? error.message : String(error));
+              throw error;
+            } finally { setBusy(false); }
+          }}
+        />}
         {page === 'macros' && <MacrosPage connected={connection.connected} value={macros} busy={busy} onSave={(next) => run(async () => {
           const snapshot = await api.readSnapshot(layerCount);
           await api.backupProfile(makeProfile(snapshot, connection));
@@ -171,6 +234,7 @@ export default function App() {
         }, '宏已写入，原配置已自动备份')} onReload={loadMacros} />}
         {page === 'profiles' && <ProfilesPage api={api} connection={connection} protocolVersion={protocolVersion} onToast={notify} onChanged={reloadAll} />}
         {page === 'device' && <DevicePage api={api} connection={connection} status={status} onStatus={setStatus} onToast={notify} protocolVersion={protocolVersion} />}
+        {page === 'agent' && <AgentPage api={api} onToast={notify} />}
       </main>
       {deviceModal && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeviceModal(false); }}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="connect-title">

@@ -1,4 +1,4 @@
-import type { ConnectionInfo, DeviceInfo, KeyboardApi, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState, ProfileFile } from '../shared/types';
+import type { AgentRuntimeStatus, AgentSettings, AgentState, ConnectionInfo, DeviceInfo, KeyboardApi, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState, ProfileFile } from '../shared/types';
 import { createDefaultKeymaps } from '../shared/default-keymap';
 import { KICK75 } from '../shared/constants';
 import { validateSnapshot } from '../shared/profile';
@@ -15,6 +15,10 @@ export class MockKeyboardApi implements KeyboardApi {
   private lighting: LightingState = { brightness: 180, effect: 1, speed: 110, hue: 145, saturation: 220 };
   private macroState: MacroState = { count: 16, bufferSize: 1024, macros: Array.from({ length: 16 }, () => '') };
   private profile: ProfileFile | null = null;
+  private agentSettings: AgentSettings = { enabled: true, dwellSeconds: 10, background: false };
+  private agentManual: AgentState | null = null;
+  private agentPluginInstalled = false;
+  private capsBrightness = 255;
 
   async listDevices() { await pause(); return [this.device]; }
   async connect() {
@@ -64,5 +68,51 @@ export class MockKeyboardApi implements KeyboardApi {
     this.macroState.macros = Array.from({ length: 16 }, () => '');
     await pause();
   }
+  private mockAgentStatus(): AgentRuntimeStatus {
+    const autoState: AgentState = 'idle';
+    return {
+      transport: 'usb',
+      connected: true,
+      firmwareSupported: true,
+      capabilitiesKnown: true,
+      capsIndicatorMoved: true,
+      wirelessSupported: true,
+      enabled: this.agentSettings.enabled,
+      dwellSeconds: this.agentSettings.dwellSeconds,
+      background: this.agentSettings.background,
+      autoState,
+      manualState: this.agentManual,
+      effectiveState: this.agentManual ?? autoState,
+      activeSessions: 0,
+      notice: null,
+      pluginInstalled: this.agentPluginInstalled,
+      pluginPath: '演示模式：~/.config/opencode/plugins/kick75-control.js',
+      updatedAt: Date.now(),
+    };
+  }
+  async getAgentStatus() { await pause(); return this.mockAgentStatus(); }
+  async setAgentSettings(patch: Partial<AgentSettings>) {
+    await pause();
+    this.agentSettings = { ...this.agentSettings, ...patch };
+    return this.mockAgentStatus();
+  }
+  async setAgentManualState(state: AgentState | null) {
+    await pause();
+    this.agentManual = state;
+    return this.mockAgentStatus();
+  }
+  async installOpencodePlugin() {
+    await pause();
+    this.agentPluginInstalled = true;
+    return this.mockAgentStatus();
+  }
+  async getCapsBrightness() { await pause(); return this.capsBrightness; }
+  async setCapsBrightness(value: number) {
+    await pause();
+    this.capsBrightness = Math.min(255, Math.max(1, Math.round(value)));
+    return this.capsBrightness;
+  }
+  onAgentStatus() { return () => undefined; }
+  onConnection() { return () => undefined; }
   onDisconnect() { return () => undefined; }
 }

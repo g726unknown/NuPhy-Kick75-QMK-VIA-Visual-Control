@@ -9,6 +9,10 @@ class FakeTransport implements HidTransport {
   macroBuffer = new Uint8Array(1024);
   encoder = 0xa9;
   unsupportedEncoder = false;
+  unsupportedAgent = false;
+  agentStateCode = 0;
+  unsupportedCaps = false;
+  capsBrightness = 255;
   brightnessReadbackDelta = 0;
 
   async write(report: Uint8Array): Promise<void> {
@@ -49,6 +53,28 @@ class FakeTransport implements HidTransport {
     }
     if (command === VIA_COMMAND.CUSTOM_GET_VALUE && data[0] === 0 && data[1] === 0x15) {
       response.set([2, 0x03, 88, 3, 4, 3, 0xa1, 0, 0, 1, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12], 3);
+    }
+    if (command === VIA_COMMAND.CUSTOM_GET_VALUE && data[0] === 0 && data[1] === 0x16) {
+      if (this.unsupportedAgent) response[0] = 0xff;
+      else response.set([1, this.agentStateCode, 0x03], 3);
+    }
+    if (command === VIA_COMMAND.CUSTOM_SET_VALUE && data[0] === 0 && data[1] === 0x16) {
+      if (this.unsupportedAgent) response[0] = 0xff;
+      else {
+        this.agentStateCode = data[2];
+        response[3] = this.agentStateCode;
+      }
+    }
+    if (command === VIA_COMMAND.CUSTOM_GET_VALUE && data[0] === 0 && data[1] === 0x17) {
+      if (this.unsupportedCaps) response[0] = 0xff;
+      else response.set([1, this.capsBrightness, 0], 3);
+    }
+    if (command === VIA_COMMAND.CUSTOM_SET_VALUE && data[0] === 0 && data[1] === 0x17) {
+      if (this.unsupportedCaps) response[0] = 0xff;
+      else {
+        this.capsBrightness = data[2];
+        response[3] = this.capsBrightness;
+      }
     }
     if (command === VIA_COMMAND.MACRO_GET_COUNT) response[1] = 16;
     if (command === VIA_COMMAND.MACRO_GET_BUFFER_SIZE) { response[1] = 4; response[2] = 0; }
@@ -147,5 +173,49 @@ describe('VIA Raw HID protocol', () => {
   it('parses status v2 with explicit little-endian sequence fields', async () => {
     const via = new ViaProtocol(new FakeTransport());
     expect(await via.getStatus()).toMatchObject({ battery: 88, batteryKnown: true, charging: true, linkMode: 4, systemMode: 'windows', sleepEnabled: true, sequence: 0x1234 });
+  });
+
+  it('reads Agent capabilities and writes Agent state on custom channel 0', async () => {
+    const transport = new FakeTransport();
+    const via = new ViaProtocol(transport);
+    expect(await via.getAgentCapabilities()).toEqual({ version: 1, capsOnCapsKey: true, wirelessSupported: true });
+    await via.setAgentState('waiting');
+    expect(transport.agentStateCode).toBe(4);
+    const write = transport.writes.at(-1);
+    expect(write?.[1]).toBe(VIA_COMMAND.CUSTOM_SET_VALUE);
+    expect(write?.[2]).toBe(0);
+    expect(write?.[3]).toBe(0x16);
+    expect(write?.[4]).toBe(4);
+  });
+
+  it('treats an unhandled Agent command as unsupported without breaking status reads', async () => {
+    const transport = new FakeTransport();
+    transport.unsupportedAgent = true;
+    const via = new ViaProtocol(transport);
+    expect(await via.getAgentCapabilities()).toBeNull();
+    expect(await via.getStatus()).toMatchObject({ battery: 88 });
+  });
+
+  it('reads and writes the Caps Lock indicator brightness on custom channel 0', async () => {
+    const transport = new FakeTransport();
+    const via = new ViaProtocol(transport);
+    expect(await via.getCapsBrightness()).toBe(255);
+    expect(await via.setCapsBrightness(180)).toBe(180);
+    expect(transport.capsBrightness).toBe(180);
+    const write = transport.writes.at(-2);
+    expect(write?.[1]).toBe(VIA_COMMAND.CUSTOM_SET_VALUE);
+    expect(write?.[2]).toBe(0);
+    expect(write?.[3]).toBe(0x17);
+    expect(write?.[4]).toBe(180);
+    expect(await via.setCapsBrightness(999)).toBe(255);
+  });
+
+  it('reports Caps brightness as unsupported on older firmware', async () => {
+    const transport = new FakeTransport();
+    transport.unsupportedCaps = true;
+    const via = new ViaProtocol(transport);
+    expect(await via.getCapsBrightness()).toBeNull();
+    await expect(via.setCapsBrightness(180)).rejects.toThrow();
+    expect(await via.getStatus()).toMatchObject({ battery: 88 });
   });
 });

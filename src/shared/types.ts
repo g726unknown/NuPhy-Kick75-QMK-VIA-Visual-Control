@@ -15,7 +15,48 @@ export interface ConnectionInfo {
   layerCount?: number;
   encodersSupported?: boolean;
   firmwareExtension?: boolean;
+  agentLightSupported?: boolean;
+  agentCapsOnCapsKey?: boolean;
+  agentWirelessSupported?: boolean;
   error?: string;
+}
+
+export type AgentState = 'idle' | 'working' | 'tool' | 'outputting' | 'waiting' | 'complete' | 'error';
+
+export type AgentTransport = 'usb' | '2.4g' | 'bluetooth' | 'none';
+
+export interface AgentCapabilities {
+  version: number;
+  capsOnCapsKey: boolean;
+  wirelessSupported: boolean;
+}
+
+export interface AgentSettings {
+  enabled: boolean;
+  dwellSeconds: number;
+  background: boolean;
+}
+
+export interface AgentRuntimeStatus {
+  transport: AgentTransport;
+  connected: boolean;
+  firmwareSupported: boolean;
+  capabilitiesKnown: boolean;
+  capsIndicatorMoved: boolean;
+  wirelessSupported: boolean;
+  enabled: boolean;
+  dwellSeconds: number;
+  background: boolean;
+  autoState: AgentState;
+  manualState: AgentState | null;
+  effectiveState: AgentState;
+  activeSessions: number;
+  notice: 'complete' | 'error' | null;
+  pluginInstalled: boolean;
+  pluginPath: string;
+  device?: string;
+  lastError?: string;
+  updatedAt: number;
 }
 
 export interface LightingState {
@@ -79,7 +120,7 @@ export interface ToastMessage {
   message: string;
 }
 
-export type PageId = 'keymap' | 'lighting' | 'macros' | 'profiles' | 'device';
+export type PageId = 'keymap' | 'lighting' | 'macros' | 'profiles' | 'device' | 'agent';
 
 export interface KeyPosition {
   id: string;
@@ -113,5 +154,13 @@ export interface KeyboardApi {
   loadProfile(protocolVersion?: number): Promise<ProfileFile | null>;
   backupProfile(profile: ProfileFile): Promise<string>;
   resetEeprom(): Promise<void>;
+  getAgentStatus(): Promise<AgentRuntimeStatus>;
+  setAgentSettings(patch: Partial<AgentSettings>): Promise<AgentRuntimeStatus>;
+  setAgentManualState(state: AgentState | null): Promise<AgentRuntimeStatus>;
+  installOpencodePlugin(): Promise<AgentRuntimeStatus>;
+  getCapsBrightness(): Promise<number | null>;
+  setCapsBrightness(value: number): Promise<number>;
+  onAgentStatus(callback: (status: AgentRuntimeStatus) => void): () => void;
+  onConnection(callback: (connection: ConnectionInfo) => void): () => void;
   onDisconnect(callback: (message: string) => void): () => void;
 }

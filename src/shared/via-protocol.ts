@@ -1,5 +1,6 @@
-import { EXTENSION_CHANNEL, EXTENSION_STATUS_COMMAND, EXTENSION_STATUS_V1_COMMAND, KICK75 } from './constants';
-import type { KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from './types';
+import { EXTENSION_AGENT_COMMAND, EXTENSION_CAPS_LIGHT_COMMAND, EXTENSION_CHANNEL, EXTENSION_STATUS_COMMAND, EXTENSION_STATUS_V1_COMMAND, KICK75 } from './constants';
+import type { AgentCapabilities, AgentState, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from './types';
+import { agentStateToCode } from './agent';
 import { decodeMacroBuffer, encodeMacros } from './macro-codec';
 
 export interface HidTransport {
@@ -247,6 +248,46 @@ export class ViaProtocol {
       const offset = start + row * 3;
       return (res[offset] << 16) | (res[offset + 1] << 8) | res[offset + 2];
     });
+  }
+
+  async getAgentCapabilities(): Promise<AgentCapabilities | null> {
+    try {
+      const res = await this.command(VIA_COMMAND.CUSTOM_GET_VALUE, [EXTENSION_CHANNEL, EXTENSION_AGENT_COMMAND], 750);
+      if (res[3] !== 1) return null;
+      return {
+        version: res[3],
+        capsOnCapsKey: Boolean(res[5] & 0x01),
+        wirelessSupported: Boolean(res[5] & 0x02),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async setAgentState(state: AgentState): Promise<void> {
+    const code = agentStateToCode(state);
+    const res = await this.command(VIA_COMMAND.CUSTOM_SET_VALUE, [EXTENSION_CHANNEL, EXTENSION_AGENT_COMMAND, code], 750);
+    if (res[3] !== code) throw new Error('键盘未确认 Agent 状态写入');
+  }
+
+  async getCapsBrightness(): Promise<number | null> {
+    try {
+      const res = await this.command(VIA_COMMAND.CUSTOM_GET_VALUE, [EXTENSION_CHANNEL, EXTENSION_CAPS_LIGHT_COMMAND], 750);
+      if (res[3] !== 1) return null;
+      const value = res[4];
+      return value >= 1 && value <= 255 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async setCapsBrightness(value: number): Promise<number> {
+    const brightness = Math.min(255, Math.max(1, Math.round(value)));
+    const res = await this.command(VIA_COMMAND.CUSTOM_SET_VALUE, [EXTENSION_CHANNEL, EXTENSION_CAPS_LIGHT_COMMAND, brightness], 750);
+    if (res[3] !== brightness) throw new Error('键盘未确认 Caps 指示灯亮度写入');
+    const confirmed = await this.getCapsBrightness();
+    if (confirmed !== brightness) throw new Error('Caps 指示灯亮度读回结果不一致');
+    return confirmed;
   }
 
   async getStatus(): Promise<KeyboardStatus | null> {

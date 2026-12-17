@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { KICK75 } from '../shared/constants';
-import type { DeviceInfo, ConnectionInfo, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from '../shared/types';
+import type { AgentCapabilities, AgentState, DeviceInfo, ConnectionInfo, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from '../shared/types';
 import { ViaProtocol, type HidTransport } from '../shared/via-protocol';
 
 type HidDevice = {
@@ -53,9 +53,15 @@ export class HidService {
   private onDisconnect?: (message: string) => void;
   private monitor?: NodeJS.Timeout;
   private monitoring = false;
+  private connecting?: Promise<ConnectionInfo>;
+  onConnectionChange?: (connection: ConnectionInfo) => void;
 
   constructor(onDisconnect?: (message: string) => void) {
     this.onDisconnect = onDisconnect;
+  }
+
+  private notifyConnectionChange(): void {
+    this.onConnectionChange?.({ ...this.connection });
   }
 
   private async loadHid(): Promise<HidModule> {
@@ -89,6 +95,16 @@ export class HidService {
   }
 
   async connect(path?: string): Promise<ConnectionInfo> {
+    if (this.connecting) return this.connecting;
+    this.connecting = this.doConnect(path);
+    try {
+      return await this.connecting;
+    } finally {
+      this.connecting = undefined;
+    }
+  }
+
+  private async doConnect(path?: string): Promise<ConnectionInfo> {
     await this.disconnect();
     try {
       const devices = await this.listDevices();
@@ -102,11 +118,16 @@ export class HidService {
       const layerCount = await this.protocol.getLayerCount();
       const encoders = await this.protocol.getEncoders(0);
       const status = await this.protocol.getStatus();
+      const agent = await this.protocol.getAgentCapabilities();
       this.connection = {
         connected: true, device: selected, protocolVersion, layerCount,
         encodersSupported: encoders.length > 0, firmwareExtension: status !== null,
+        agentLightSupported: agent !== null,
+        agentCapsOnCapsKey: agent?.capsOnCapsKey ?? false,
+        agentWirelessSupported: agent?.wirelessSupported ?? false,
       };
       this.startMonitor();
+      this.notifyConnectionChange();
       return this.connection;
     } catch (error) {
       await this.disconnect();
@@ -117,6 +138,7 @@ export class HidService {
   }
 
   async disconnect(): Promise<void> {
+    const wasConnected = this.connection.connected;
     if (this.monitor) clearInterval(this.monitor);
     this.monitor = undefined;
     this.protocol = undefined;
@@ -126,9 +148,11 @@ export class HidService {
       this.handle = undefined;
       try { handle.close(); } catch { /* Device may already be unplugged. */ }
     }
+    if (wasConnected) this.notifyConnectionChange();
   }
 
   getConnection(): ConnectionInfo { return this.connection; }
+  isConnected(): boolean { return this.connection.connected; }
 
   private startMonitor(): void {
     if (this.monitor) clearInterval(this.monitor);
@@ -160,6 +184,7 @@ export class HidService {
       const friendly = friendlyError(error);
       if (/timeout|超时|disconnect|removed|could not read|could not write|cannot read|cannot write|HID device/i.test(friendly.message)) {
         this.connection = { ...this.connection, connected: false, error: friendly.message };
+        this.notifyConnectionChange();
         this.onDisconnect?.(friendly.message);
       }
       throw friendly;
@@ -179,4 +204,14 @@ export class HidService {
   readSnapshot(layerCount: number): Promise<KeyboardSnapshot> { return this.run(() => this.via().readSnapshot(layerCount)); }
   async restoreSnapshot(snapshot: KeyboardSnapshot) { return this.run(() => this.via().restoreSnapshot(snapshot)); }
   async resetEeprom() { return this.run(() => this.via().resetEeprom()); }
+  getAgentCapabilities(): Promise<AgentCapabilities | null> {
+    if (!this.connection.connected) return Promise.resolve(null);
+    return this.via().getAgentCapabilities().catch(() => null);
+  }
+  setAgentState(state: AgentState) { return this.run(() => this.via().setAgentState(state)); }
+  async getCapsBrightness(): Promise<number | null> {
+    if (!this.connection.connected) return null;
+    return this.run(() => this.via().getCapsBrightness());
+  }
+  setCapsBrightness(value: number) { return this.run(() => this.via().setCapsBrightness(value)); }
 }

@@ -1,2 +1,6 @@
 # NuPhy Kick75 QMK/VIA Raw HID (USB interface 01) — logged-in desktop user access
 SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
+# NuPhy Kick75 2.4G dongle keyboard interface (LED output reports, USB interface 00)
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="3247", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# NuPhy Kick75 Bluetooth HID keyboard interface (LED output reports; HID bus 0005)
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ENV{HID_ID}=="0005:000019F5:*", ENV{HID_NAME}=="NuPhy*Kick75*", TAG+="uaccess"

@@ -29,3 +29,11 @@ export const WIRELESS_STATES = ['空闲', '配对中', '连接中', '已连接',
 export const EXTENSION_CHANNEL = 0x00;
 export const EXTENSION_STATUS_COMMAND = 0x15;
 export const EXTENSION_STATUS_V1_COMMAND = 0x10;
+export const EXTENSION_AGENT_COMMAND = 0x16;
+export const EXTENSION_CAPS_LIGHT_COMMAND = 0x17;
+
+export const KICK75_WIRELESS = {
+  dongleProductId: 0x3247,
+  keyboardUsagePage: 1,
+  keyboardUsage: 6,
+} as const;

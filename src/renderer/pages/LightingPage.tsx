@@ -4,6 +4,7 @@ import {
   Check,
   Gauge,
   Lightbulb,
+  Lock,
   RefreshCw,
   Search,
   Sun,
@@ -18,9 +19,11 @@ import './lighting.css';
 interface LightingPageProps {
   connected: boolean;
   value: LightingState | null;
+  capsBrightness: number | null;
   busy: boolean;
   onChange: (patch: Partial<LightingState>) => Promise<void>;
   onReload: () => Promise<void>;
+  onCapsBrightnessChange: (value: number) => Promise<number>;
 }
 
 type SliderField = 'brightness' | 'speed';
@@ -36,11 +39,38 @@ function formatHex(hue: number, saturation: number): string {
   return hsvToHex(hue, saturation).toLowerCase();
 }
 
-export default function LightingPage({ connected, value, busy, onChange, onReload }: LightingPageProps) {
+export default function LightingPage({ connected, value, capsBrightness, busy, onChange, onReload, onCapsBrightnessChange }: LightingPageProps) {
   const [draft, setDraft] = useState<LightingState | null>(value ? { ...value } : null);
   const [hexInput, setHexInput] = useState(value ? formatHex(value.hue, value.saturation) : '');
   const [hexError, setHexError] = useState<string | null>(null);
   const [effectQuery, setEffectQuery] = useState('');
+  const [capsDraft, setCapsDraft] = useState<number | null>(capsBrightness);
+  const capsCommittingRef = useRef(false);
+
+  useEffect(() => {
+    setCapsDraft(capsBrightness);
+  }, [capsBrightness]);
+
+  const commitCapsBrightness = (value: number) => {
+    if (!connected || busy || capsBrightness === null || capsCommittingRef.current) return;
+    const requested = Math.min(255, Math.max(1, Math.round(value)));
+    if (requested === capsBrightness) {
+      setCapsDraft(requested);
+      return;
+    }
+    capsCommittingRef.current = true;
+    setCapsDraft(requested);
+    onCapsBrightnessChange(requested)
+      .then((confirmed) => {
+        setCapsDraft(confirmed);
+      })
+      .catch(() => {
+        setCapsDraft(capsBrightness);
+      })
+      .finally(() => {
+        capsCommittingRef.current = false;
+      });
+  };
 
   const draftRef = useRef<LightingState | null>(draftRefValue(draft));
   const valueRef = useRef<LightingState | null>(value);
@@ -486,6 +516,51 @@ export default function LightingPage({ connected, value, busy, onChange, onReloa
                 )}
                 <p className="lighting-tip">HEX 与取色器用于设置色相和饱和度，最大亮度由固件换算。</p>
               </form>
+            </section>
+
+            <section className="lighting-card" aria-labelledby="lighting-caps-heading">
+              <div className="lighting-card-head">
+                <div>
+                  <h2 id="lighting-caps-heading">Caps 指示灯</h2>
+                  <p className="lighting-card-desc">单独控制 Caps 键下方指示灯的亮度，不受主灯亮度影响。</p>
+                </div>
+                <span className="lighting-range-hint">青色 · 1–255</span>
+              </div>
+
+              <div className="lighting-slider-field">
+                <label className="lighting-slider-label" htmlFor="lighting-caps-brightness">
+                  <span className="lighting-slider-name">
+                    <Lock size={16} aria-hidden="true" />
+                    Caps 指示灯亮度
+                  </span>
+                  <span className="lighting-slider-value">
+                    {capsDraft ?? capsBrightness ?? 255} <small>/ 255</small>
+                  </span>
+                </label>
+                <input
+                  id="lighting-caps-brightness"
+                  className="lighting-range"
+                  type="range"
+                  min={1}
+                  max={255}
+                  step={1}
+                  value={capsDraft ?? capsBrightness ?? 255}
+                  onChange={(event) => {
+                    const raw = Number(event.target.value);
+                    setCapsDraft(Number.isFinite(raw) ? Math.min(255, Math.max(1, Math.round(raw))) : 255);
+                  }}
+                  onPointerUp={(event) => commitCapsBrightness(Number(event.currentTarget.value))}
+                  onPointerCancel={(event) => commitCapsBrightness(Number(event.currentTarget.value))}
+                  onKeyUp={(event) => commitCapsBrightness(Number(event.currentTarget.value))}
+                  onBlur={(event) => commitCapsBrightness(Number(event.currentTarget.value))}
+                  disabled={!connected || busy || capsBrightness === null}
+                />
+              </div>
+              <p className="lighting-tip">
+                {capsBrightness === null
+                  ? (connected ? '当前固件不支持单独调节 Caps 指示灯亮度，请刷入新版扩展固件。' : '连接键盘后可调节 Caps 指示灯亮度。')
+                  : '松开滑杆后写入键盘并保存到 EEPROM；默认 255（最亮）。'}
+              </p>
             </section>
           </div>
         </div>
