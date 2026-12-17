@@ -1,6 +1,6 @@
 {
   "name": "kick75-control",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "description": "A simple, offline NuPhy Kick75 QMK/VIA configurator for Windows and Linux",
   "author": "Kick75 Control contributors",

@@ -13,10 +13,20 @@
 
 > Development preview: verified on real Kick75 hardware on Linux; Windows artifacts are not yet verified on hardware. See [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md) for test records.
 
+## Screenshots
+
+Screenshots from the built-in demo mode (simulated data, no writes to a real keyboard):
+
+| Keymap editor | Lighting and Caps brightness |
+| --- | --- |
+| [![Keymap editor](docs/screenshots/keymap.webp)](docs/screenshots/keymap.webp) | [![Lighting and Caps brightness](docs/screenshots/lighting.webp)](docs/screenshots/lighting.webp) |
+| **Agent status light** | **Device, battery and matrix test** |
+| [![Agent status light](docs/screenshots/agent.webp)](docs/screenshots/agent.webp) | [![Device and test](docs/screenshots/device.webp)](docs/screenshots/device.webp) |
+
 ## Run It
 
-- **Linux**: download `Kick75 Control-0.5.2.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./"Kick75 Control-0.5.2.AppImage" --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
-- **Windows**: unzip `Kick75 Control-0.5.2-win.zip` and run `Kick75 Control.exe`.
+- **Linux**: download `Kick75 Control-0.6.0.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./"Kick75 Control-0.6.0.AppImage" --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
+- **Windows**: unzip `Kick75 Control-0.6.0-win.zip` and run `Kick75 Control.exe`.
 - Configure with a USB wired connection and close VIA, NuPhyIO, SignalRGB and other HID tools.
 
 ## Features and Firmware Requirements

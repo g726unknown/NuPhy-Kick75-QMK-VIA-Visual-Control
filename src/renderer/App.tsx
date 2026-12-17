@@ -196,7 +196,7 @@ export default function App() {
       </header>
       <aside className="sidebar">
         <nav>{navigation.map(({ id, label, icon: Icon }) => <button key={id} className={page === id ? 'active' : ''} onClick={() => setPage(id)}><Icon size={18} /><span>{label}</span></button>)}</nav>
-        <div className="sidebar-footer"><span>NuPhy Kick75</span><small>v0.5.2 · 离线运行</small></div>
+        <div className="sidebar-footer"><span>NuPhy Kick75</span><small>v0.6.0 · 离线运行</small></div>
       </aside>
       <main className="main-content">
         {demo && <div className="demo-banner">演示模式：当前使用模拟数据，可以检查界面和操作流程，但不会写入真实键盘。</div>}
