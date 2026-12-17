@@ -16,7 +16,7 @@ Some bundled or derived files come from third parties and remain under their own
 - **QMK Firmware** — https://github.com/qmk/qmk_firmware — keycode ranges and VIA core dispatcher behavior (weak `via_custom_value_command_kb` hook, RGB Matrix channel 3 handling) are referenced for interoperability; QMK firmware files and builds remain under GPL-2.0-or-later.
 - **NuPhy Kick75 VIA layout and custom keycodes** — from the NuPhy QMK fork's `via` keymap definition. NuPhy, Kick75 and VIA are trademarks of their respective owners; this project is not an official NuPhy or VIA product.
 - The public project https://github.com/Erimaru11/kick75-companion-public was reviewed as background research for the optional status extension. No code was copied wholesale; this project uses its own read-only v2 packet with validity, sequence and uptime fields.
-- The public project https://github.com/itsmaiGe/NuphyBar was reviewed as a requirements/behavior reference for local AI Agent status lights. No source code was copied; Kick75 Control implements its own firmware protocol, animations and OpenCode event bridge.
+- The public project https://github.com/itsmaiGe/NuphyBar was referenced for its idea and behavior of showing local AI Agent status on keyboard side LEDs (app code MIT, QMK/NuPhy-derived firmware GPL-2.0-or-later). No source code was copied; Kick75 Control implements its own firmware protocol, animations and OpenCode event bridge.
 
 ## Runtime and build dependencies
 

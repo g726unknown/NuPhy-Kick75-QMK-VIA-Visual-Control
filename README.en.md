@@ -2,7 +2,14 @@
 
 [简体中文](README.md) | **English**
 
-An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition**, available for Linux and Windows. It offers a clean, flat UI for keymaps, lighting, macros, the rotary knob and profile backups. With the updated `firmware/` extension firmware it also reads live battery status, moves the Caps Lock indicator to the Caps key, and shows OpenCode Agent state on the bottom-right side LEDs (see [`firmware/README.md`](firmware/README.md)).
+> **How it differs from the standard VIA driver**: the standard VIA driver (official VIA with stock firmware) only provides generic keymap, lighting and macro configuration. Kick75 Control is a standalone offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** (Linux / Windows). **After flashing the extension firmware in [`firmware/`](firmware/README.md)**, it also adds Kick75-specific features that VIA does not offer:
+>
+> - **Live status**: battery, charging, wireless link, system switch and sleep state (read over USB wired connection).
+> - **Caps Lock indicator**: moved from the bottom-right side LEDs to the Caps key backlight (cyan by default), with independent 1–255 brightness on the Lighting page.
+> - **OpenCode Agent status light**: the five bottom-right side LEDs show working, tool running, outputting, waiting, complete and error states, restoring stock side-light/battery effects when idle.
+> - **Knob rotation direction mapping**: not exposed by stock firmware through VIA; unlocked by the extension firmware.
+>
+> **Desktop extras**: graphical 8-layer keymaps, 43 lighting effects, macro recording and editing, full JSON backup/restore, VIA-format export/import, automatic backups, matrix testing and connection diagnostics. Keymaps, lighting, macros and profile backups work without the extension firmware. The Agent status light is inspired by the community project [NuphyBar](https://github.com/itsmaiGe/NuphyBar) and implemented independently without copying its code.
 
 > Development preview: verified on real Kick75 hardware on Linux; Windows artifacts are not yet verified on hardware. See [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md) for test records.
 
@@ -12,24 +19,18 @@ An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition**, availa
 - **Windows**: unzip `Kick75 Control-0.5.2-win.zip` and run `Kick75 Control.exe`.
 - Configure with a USB wired connection and close VIA, NuPhyIO, SignalRGB and other HID tools.
 
-## Features
+## Features and Firmware Requirements
 
-- Graphical 8-layer keymap editor with protocol-specific keycodes for VIA 11/12/13
-- Knob press and rotation mapping (rotation requires the rebuilt extension firmware)
-- 43 RGB effects with colour, brightness and speed controls
-- VIA macro expressions, key recording, capacity checks and full buffer read/write
-- Full JSON backup/restore, VIA-format export/import and automatic backups
-- Matrix test, connection details, and live battery/charging status (**requires flashing the extension firmware in `firmware/`**)
-- Agent status light: OpenCode task state on the bottom-right side LEDs, Caps Lock indicator moved to the Caps key (cyan; brightness is adjustable separately on the Lighting page); idle restores stock side-light/battery/RF behaviour; completion/error dwell defaults to 10s and is configurable (requires the updated extension firmware; supports USB plus 2.4G/Bluetooth HID)
+- Base configuration (no extension firmware): graphical 8-layer keymap editor with protocol-specific keycodes for VIA 11/12/13; knob press; 43 RGB effects with colour, brightness and speed controls; VIA macro expressions, key recording, capacity checks and full buffer read/write; full JSON backup/restore, VIA-format export/import and automatic backups; matrix test.
+- Extension firmware: live battery/charging status, Caps key indicator with independent brightness, knob direction mapping and the Agent status light. The Agent light currently integrates OpenCode only, with a default 10s complete/error dwell (configurable 0–60s), manual preview, background tray mode and automatic reconnect.
+- Agent transport: USB wired, 2.4G receiver and Bluetooth HID are all implemented; USB and 2.4G are verified on hardware, while Bluetooth is not yet tested on hardware. Keymap/lighting/macro configuration still requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
 
 ## Known Limitations
 
 - Supports the Kick75 QMK/VIA ANSI edition only; not NuPhyIO.
-- Configuration requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
-- Stock firmware does not expose battery data or the Agent light: **to read battery levels, move the Caps indicator to the Caps key, or enable the Agent light you must build and flash the extension firmware provided in `firmware/`**; older stock firmware also lacks knob rotation mapping. See [`firmware/README.md`](firmware/README.md).
-- The Agent light currently integrates OpenCode only. Keymap/lighting/macro configuration still requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
-- Agent status light has been verified on hardware in USB and 2.4G modes; the Bluetooth HID path is implemented but not yet tested on hardware.
+- Stock firmware does not expose battery data, a Caps key indicator or the Agent light: **to use those features or knob direction mapping you must build and flash the extension firmware provided in `firmware/`**; back up your configuration and stock firmware first.
 - QMK quantizes brightness; the UI displays the real readback. Stock firmware may force battery to 100% while charging.
+- Battery readings have been verified only over USB wired mode; wireless (2.4G/Bluetooth) and non-charging battery readings are not yet confirmed on hardware.
 
 ## Linux HID Permissions
 
