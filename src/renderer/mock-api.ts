@@ -1,9 +1,18 @@
-import type { AgentRuntimeStatus, AgentSettings, AgentState, ConnectionInfo, DeviceInfo, KeyboardApi, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState, ProfileFile } from '../shared/types';
+import type { AgentIntegrationId, AgentRuntimeStatus, AgentSettings, AgentState, ConnectionInfo, DeviceInfo, KeyboardApi, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState, ProfileFile } from '../shared/types';
 import { createDefaultKeymaps } from '../shared/default-keymap';
 import { KICK75 } from '../shared/constants';
+import { AGENT_INTEGRATION_IDS, AGENT_INTEGRATION_LABELS, AGENT_INTEGRATION_NOTES } from '../shared/agent';
 import { validateSnapshot } from '../shared/profile';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+const DEMO_INTEGRATION_PATHS: Record<AgentIntegrationId, string> = {
+  opencode: '演示模式：~/.config/opencode/plugins/kick75-control.js',
+  'claude-code': '演示模式：~/.claude/settings.json',
+  codex: '演示模式：~/.codex/hooks.json',
+  dsh: '演示模式：~/.dsh/cordis.patch.yml',
+  workbuddy: '演示模式：~/.workbuddy/settings.json',
+};
 
 export class MockKeyboardApi implements KeyboardApi {
   private device: DeviceInfo = {
@@ -17,7 +26,7 @@ export class MockKeyboardApi implements KeyboardApi {
   private profile: ProfileFile | null = null;
   private agentSettings: AgentSettings = { enabled: true, dwellSeconds: 10, background: false };
   private agentManual: AgentState | null = null;
-  private agentPluginInstalled = false;
+  private agentIntegrations = new Set<AgentIntegrationId>();
   private capsBrightness = 255;
 
   async listDevices() { await pause(); return [this.device]; }
@@ -85,8 +94,13 @@ export class MockKeyboardApi implements KeyboardApi {
       effectiveState: this.agentManual ?? autoState,
       activeSessions: 0,
       notice: null,
-      pluginInstalled: this.agentPluginInstalled,
-      pluginPath: '演示模式：~/.config/opencode/plugins/kick75-control.js',
+      integrations: AGENT_INTEGRATION_IDS.map((id) => ({
+        id,
+        label: AGENT_INTEGRATION_LABELS[id],
+        installed: this.agentIntegrations.has(id),
+        path: DEMO_INTEGRATION_PATHS[id],
+        note: AGENT_INTEGRATION_NOTES[id],
+      })),
       updatedAt: Date.now(),
     };
   }
@@ -101,9 +115,9 @@ export class MockKeyboardApi implements KeyboardApi {
     this.agentManual = state;
     return this.mockAgentStatus();
   }
-  async installOpencodePlugin() {
+  async installAgentIntegration(id: AgentIntegrationId) {
     await pause();
-    this.agentPluginInstalled = true;
+    this.agentIntegrations.add(id);
     return this.mockAgentStatus();
   }
   async getCapsBrightness() { await pause(); return this.capsBrightness; }

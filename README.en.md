@@ -8,7 +8,7 @@
 >
 > - **Live status**: battery, charging, wireless link, system switch and sleep state on the Device page (read over a USB wired connection).
 > - **Caps Lock indicator**: moved from the bottom-right side LEDs to the Caps key backlight (cyan by default), with its own 1–255 brightness control on the Lighting page.
-> - **OpenCode Agent status light**: the five bottom-right side LEDs show working, tool running, outputting, waiting, complete and error states; when idle, the stock side-light/battery effects return automatically.
+> - **Agent status light (OpenCode / Claude Code / Codex / dsh / WorkBuddy)**: the five bottom-right side LEDs show working, tool running, outputting, waiting, complete and error states; when idle, the stock side-light/battery effects return automatically.
 > - **Knob rotation direction mapping**: not exposed to VIA by stock firmware; configurable once the extension firmware is flashed.
 >
 > The desktop app also includes 8-layer visual keymaps, 43 lighting effects, macro recording and editing, full JSON backup/restore, VIA-format export/import, automatic backups, matrix testing and connection diagnostics. Keymaps, lighting, macros and profile backups work without the extension firmware. The Agent status light is inspired by the community project [NuphyBar](https://github.com/itsmaiGe/NuphyBar) and implemented independently without copying its code.
@@ -32,7 +32,7 @@
 ## Features and Firmware Requirements
 
 - Base configuration (no extension firmware): graphical 8-layer keymap editor with protocol-specific keycodes for VIA 11/12/13; knob press; 43 RGB effects with colour, brightness and speed controls; VIA macro expressions, key recording, capacity checks and full buffer read/write; full JSON backup/restore, VIA-format export/import and automatic backups; matrix test.
-- Extension firmware: live battery/charging status, Caps key indicator with independent brightness, knob direction mapping and the Agent status light. The Agent light currently integrates OpenCode only, with a default 10s complete/error dwell (configurable 0–60s), manual preview, background tray mode and automatic reconnect.
+- Extension firmware: live battery/charging status, Caps key indicator with independent brightness, knob direction mapping and the Agent status light. The Agent light supports OpenCode, Claude Code (CC), Codex, dsh and WorkBuddy; **only OpenCode has been tested with a real agent**, while the others are implemented against their hooks protocols and tested with simulated events, not yet verified with real agents. The bridge records only session lifecycle metadata (session ID and event type), never prompts, responses or tool arguments. Completion/error dwell defaults to 10s (configurable 0–60s), with manual preview, background tray mode and automatic reconnect.
 - Agent transport: USB wired, 2.4G receiver and Bluetooth HID are all implemented; USB and 2.4G are verified on hardware, while Bluetooth is not yet tested on hardware. Keymap/lighting/macro configuration still requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
 
 ## Known Limitations

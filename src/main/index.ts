@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { HidService } from './hid-service';
 import { AgentController } from './agent-controller';
 import { saveProfile, loadProfile, backupProfile } from './profile-store';
-import type { AgentRuntimeStatus, KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
+import type { AgentIntegrationId, AgentRuntimeStatus, KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
 
 // Keep the Electron userData directory aligned with the OpenCode plugin's
 // journal path in both development (electron out/main/index.js) and packaged runs.
@@ -117,7 +117,7 @@ function registerIpc(): void {
   ipcMain.handle('agent:status', () => agent?.getStatus());
   ipcMain.handle('agent:settings', (_event, patch) => agent ? agent.setSettings(patch) : null);
   ipcMain.handle('agent:manual', (_event, state) => agent ? agent.setManualState(state) : null);
-  ipcMain.handle('agent:install-opencode', () => agent ? agent.installPlugin() : null);
+  ipcMain.handle('agent:install-integration', (_event, id: AgentIntegrationId) => agent ? agent.installIntegration(id) : null);
   ipcMain.handle('caps-light:get', () => hid.getCapsBrightness());
   ipcMain.handle('caps-light:set', (_event, value: number) => hid.setCapsBrightness(value));
 }

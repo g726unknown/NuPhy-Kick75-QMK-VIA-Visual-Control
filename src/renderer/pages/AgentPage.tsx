@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, Download, RefreshCw, Save } from 'lucide-react';
-import type { AgentRuntimeStatus, AgentSettings, AgentState, KeyboardApi, ToastMessage } from '../../shared/types';
+import type { AgentIntegrationId, AgentRuntimeStatus, AgentSettings, AgentState, KeyboardApi, ToastMessage } from '../../shared/types';
 import {
+  AGENT_INTEGRATION_LABELS,
   AGENT_STATES,
   AGENT_STATE_DESCRIPTIONS,
   AGENT_STATE_LABELS,
@@ -79,8 +80,8 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
   const setManual = (state: AgentState | null) =>
     run(() => api.setAgentManualState(state), state === null ? '已恢复自动状态' : `已预览：${AGENT_STATE_LABELS[state]}`);
 
-  const installPlugin = () =>
-    run(() => api.installOpencodePlugin(), 'OpenCode 插件已安装/更新');
+  const installIntegration = (id: AgentIntegrationId) =>
+    run(() => api.installAgentIntegration(id), `${AGENT_INTEGRATION_LABELS[id]} 接入已安装/更新`);
 
   const usbFirmwareMissing = Boolean(status && status.transport === 'usb' && status.capabilitiesKnown && !status.firmwareSupported);
   const wirelessUnverified = Boolean(status && status.capabilitiesKnown === false && status.connected);
@@ -91,7 +92,7 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
       <header className="page-header">
         <div>
           <h1>Agent 状态灯</h1>
-          <p>在右下角侧灯显示 OpenCode 任务状态；原厂 Caps Lock 指示已移动到 Caps 键（默认青色）。</p>
+          <p>在右下角侧灯显示本地 AI Agent 任务状态；原厂 Caps Lock 指示已移动到 Caps 键（默认青色）。</p>
         </div>
         <button className="button secondary" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15} />刷新</button>
       </header>
@@ -187,27 +188,36 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
             </button>
           ))}
         </div>
-        <p className="agent-hint">预览状态会一直保持，直到点击“恢复自动状态”；恢复后由 OpenCode 事件和上方停留时间设置决定显示。</p>
+        <p className="agent-hint">预览状态会一直保持，直到点击“恢复自动状态”；恢复后由已接入 Agent 的事件和上方停留时间设置决定显示。</p>
       </div>
 
       <div className="panel agent-opencode">
         <div className="section-heading">
           <div>
-            <h2>OpenCode 接入</h2>
-            <p>插件只把会话生命周期事件写入本地日志，不记录提示词、回复正文或工具参数。</p>
-          </div>
-          <button className="button primary" onClick={() => void installPlugin()} disabled={busy}>
-            <Download size={15} />{status?.pluginInstalled ? '更新 OpenCode 插件' : '安装 OpenCode 插件'}
-          </button>
-        </div>
-        <div className="agent-plugin-row">
-          <Bot size={18} />
-          <div>
-            <strong>{status?.pluginInstalled ? 'OpenCode 插件已安装' : 'OpenCode 插件未安装'}</strong>
-            <small>路径：<code>{status?.pluginPath ?? '~/.config/opencode/plugins/kick75-control.js'}</code></small>
+            <h2>Agent 接入</h2>
+            <p>支持 OpenCode、Claude Code（CC）、Codex、dsh 和 WorkBuddy。桥接只写入会话生命周期元数据，不记录提示词、回复正文或工具参数；目前仅 OpenCode 经过真实 Agent 实测，其余按各自 hooks 协议实现并通过模拟事件测试，尚未在真实 Agent 中验证。</p>
           </div>
         </div>
-        <p>首次安装后 OpenCode 会自动加载插件；之后任务进入工作中、执行工具、输出文字、等待确认、完成或错误时，右下角侧灯会自动切换。完成/错误状态保持设定秒数后恢复原厂侧灯、电量与 RF 指示。</p>
+        <div className="agent-integration-list">
+          {(status?.integrations ?? []).map((integration) => (
+            <div key={integration.id} className="agent-plugin-row">
+              <Bot size={18} />
+              <div>
+                <strong>{integration.label} · {integration.installed ? '已接入' : '未接入'}</strong>
+                <small>配置：<code>{integration.path}</code></small>
+                <small>{integration.note}</small>
+              </div>
+              <button
+                className="button secondary small"
+                onClick={() => void installIntegration(integration.id)}
+                disabled={busy}
+              >
+                <Download size={15} />{integration.installed ? '更新' : '安装'}
+              </button>
+            </div>
+          ))}
+        </div>
+        <p>OpenCode 安装后会自动加载插件；Codex 首次需在 CLI 中执行 <code>/hooks</code> 信任钩子；Claude Code、dsh 和 WorkBuddy 安装后重启对应 CLI 生效。完成/错误状态保持设定秒数后恢复原厂侧灯、电量与 RF 指示。</p>
       </div>
     </section>
   );

@@ -37,6 +37,16 @@ export interface AgentSettings {
   background: boolean;
 }
 
+export type AgentIntegrationId = 'opencode' | 'claude-code' | 'codex' | 'dsh' | 'workbuddy';
+
+export interface AgentIntegrationStatus {
+  id: AgentIntegrationId;
+  label: string;
+  installed: boolean;
+  path: string;
+  note: string;
+}
+
 export interface AgentRuntimeStatus {
   transport: AgentTransport;
   connected: boolean;
@@ -52,8 +62,7 @@ export interface AgentRuntimeStatus {
   effectiveState: AgentState;
   activeSessions: number;
   notice: 'complete' | 'error' | null;
-  pluginInstalled: boolean;
-  pluginPath: string;
+  integrations: AgentIntegrationStatus[];
   device?: string;
   lastError?: string;
   updatedAt: number;
@@ -157,7 +166,7 @@ export interface KeyboardApi {
   getAgentStatus(): Promise<AgentRuntimeStatus>;
   setAgentSettings(patch: Partial<AgentSettings>): Promise<AgentRuntimeStatus>;
   setAgentManualState(state: AgentState | null): Promise<AgentRuntimeStatus>;
-  installOpencodePlugin(): Promise<AgentRuntimeStatus>;
+  installAgentIntegration(id: AgentIntegrationId): Promise<AgentRuntimeStatus>;
   getCapsBrightness(): Promise<number | null>;
   setCapsBrightness(value: number): Promise<number>;
   onAgentStatus(callback: (status: AgentRuntimeStatus) => void): () => void;

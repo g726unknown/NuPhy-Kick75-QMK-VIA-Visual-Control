@@ -1,5 +1,14 @@
+import { app } from 'electron';
 import { EventEmitter } from 'node:events';
-import type { AgentRuntimeStatus, AgentSettings, AgentState, AgentTransport } from '../shared/types';
+import { homedir } from 'node:os';
+import type {
+  AgentIntegrationId,
+  AgentIntegrationStatus,
+  AgentRuntimeStatus,
+  AgentSettings,
+  AgentState,
+  AgentTransport,
+} from '../shared/types';
 import {
   encodeWirelessLedByte,
   WIRELESS_AGENT_SYMBOL_INTERVAL_MS,
@@ -8,7 +17,11 @@ import {
 import type { HidService } from './hid-service';
 import { AgentMonitor } from './agent-monitor';
 import { readCapsLockState } from './caps-lock';
-import { installOpencodePlugin, isOpencodePluginInstalled, opencodePluginPath } from './opencode-plugin';
+import {
+  installAgentIntegration,
+  listAgentIntegrationStatuses,
+  type AgentIntegrationContext,
+} from './agent-integrations';
 import { clampDwellSeconds, loadAgentSettings, saveAgentSettings } from './settings-store';
 import { WirelessAgentTransport, type WirelessTarget } from './wireless-agent-transport';
 
@@ -38,8 +51,7 @@ export class AgentController extends EventEmitter {
   private ticking = false;
   private started = false;
   private manualState: AgentState | null = null;
-  private pluginInstalled = false;
-  private pluginPath = opencodePluginPath();
+  private integrationStatuses: AgentIntegrationStatus[] = [];
   private lastUsbAttempt = 0;
   private lastUsbSend = 0;
   private lastUsbSentState: AgentState | null = null;
@@ -70,7 +82,7 @@ export class AgentController extends EventEmitter {
     if (this.started) return;
     this.started = true;
     this.settings = await loadAgentSettings();
-    this.pluginInstalled = await isOpencodePluginInstalled();
+    await this.refreshIntegrations();
     try {
       this.capsLockState = await readCapsLockState();
     } catch {
@@ -131,9 +143,26 @@ export class AgentController extends EventEmitter {
     return this.buildStatus();
   }
 
-  async installPlugin(): Promise<AgentRuntimeStatus> {
-    this.pluginPath = await installOpencodePlugin();
-    this.pluginInstalled = true;
+  private integrationContext(): AgentIntegrationContext {
+    return {
+      dataDir: app.getPath('userData'),
+      homeDir: homedir(),
+      env: process.env,
+      platform: process.platform,
+    };
+  }
+
+  private async refreshIntegrations(): Promise<void> {
+    try {
+      this.integrationStatuses = await listAgentIntegrationStatuses(this.integrationContext());
+    } catch {
+      this.integrationStatuses = [];
+    }
+  }
+
+  async installIntegration(id: AgentIntegrationId): Promise<AgentRuntimeStatus> {
+    await installAgentIntegration(id, this.integrationContext());
+    await this.refreshIntegrations();
     this.emitStatus(true);
     return this.buildStatus();
   }
@@ -226,8 +255,7 @@ export class AgentController extends EventEmitter {
       effectiveState,
       activeSessions: snapshot.activeSessions,
       notice: snapshot.notice,
-      pluginInstalled: this.pluginInstalled,
-      pluginPath: this.pluginPath,
+      integrations: this.integrationStatuses,
       device,
       lastError: this.lastError,
       updatedAt: now,

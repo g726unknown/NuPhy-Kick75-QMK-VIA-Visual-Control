@@ -25,8 +25,10 @@
 .agent-state-badge.state-waiting { background: #edf3ff; color: #4867d8; }
 .agent-state-badge.state-complete { background: #edf7f2; color: var(--success); }
 .agent-hint { margin: 12px 0 0; font-size: 12px; }
-.agent-plugin-row { display: flex; align-items: center; gap: 11px; padding: 11px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; }
-.agent-plugin-row > svg { color: var(--accent); flex: 0 0 auto; }
-.agent-plugin-row div { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
-.agent-plugin-row small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-integration-list { display: grid; gap: 8px; margin-bottom: 12px; }
+.agent-plugin-row { display: flex; align-items: flex-start; gap: 11px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; }
+.agent-plugin-row > svg { color: var(--accent); flex: 0 0 auto; margin-top: 2px; }
+.agent-plugin-row > div { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.agent-plugin-row small { overflow: visible; color: var(--muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
+.agent-plugin-row > .button { align-self: center; flex: 0 0 auto; }
 @media (max-width: 1100px) { .agent-grid { grid-template-columns: 1fr; } .agent-state-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

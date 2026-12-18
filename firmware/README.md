@@ -4,7 +4,7 @@
 
 - 读取实时电量、充电、无线链路、系统开关和睡眠状态；
 - 把原厂 Caps Lock 的侧灯指示移动到 **Caps 键背光**（默认青色），把右下角 5 颗侧灯让给 Agent 状态；
-- 在右下角侧灯显示 OpenCode Agent 任务状态（支持 USB 有线，以及 2.4G 接收器 / 蓝牙无线 HID）。
+- 在右下角侧灯显示本地 AI Agent 任务状态（支持 OpenCode、Claude Code、Codex、dsh、WorkBuddy；仅 OpenCode 经真实 Agent 测试；支持 USB 有线，以及 2.4G 接收器 / 蓝牙无线 HID）。
 
 原厂固件下软件无法读取电量，Caps Lock 仍会占用侧灯，也没有 Agent 状态灯。刷写前请先完整备份原厂固件与个人配置，备份文件保存在仓库之外。测试记录见 `../docs/HARDWARE_TESTING.md`。
 

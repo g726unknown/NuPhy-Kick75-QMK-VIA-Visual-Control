@@ -1,4 +1,28 @@
-import type { AgentState } from './types';
+import type { AgentIntegrationId, AgentState } from './types';
+
+export const AGENT_INTEGRATION_IDS: AgentIntegrationId[] = [
+  'opencode',
+  'claude-code',
+  'codex',
+  'dsh',
+  'workbuddy',
+];
+
+export const AGENT_INTEGRATION_LABELS: Record<AgentIntegrationId, string> = {
+  opencode: 'OpenCode',
+  'claude-code': 'Claude Code（CC）',
+  codex: 'Codex',
+  dsh: 'dsh（DeepSeek Harness）',
+  workbuddy: 'WorkBuddy',
+};
+
+export const AGENT_INTEGRATION_NOTES: Record<AgentIntegrationId, string> = {
+  opencode: '写入 OpenCode 插件；插件只记录会话生命周期元数据。',
+  'claude-code': '写入 settings.json 的 hooks；重启 Claude Code 后生效。',
+  codex: '写入 hooks.json；首次使用需在 Codex 中运行 /hooks 并信任。',
+  dsh: '在 cordis.patch.yml 挂载官方 hooks 桥；需要较新版本 dsh。',
+  workbuddy: '写入 WorkBuddy settings.json 的 hooks；重启后生效。',
+};
 
 export const AGENT_STATES: AgentState[] = [
   'idle',
@@ -113,6 +137,7 @@ export function decodeWirelessAgentTriplet(a: number, b: number, c: number): Age
 
 export interface AgentJournalEvent {
   ts?: number;
+  provider?: string;
   type: string;
   sessionID?: string;
   requestID?: string;
@@ -127,63 +152,102 @@ export interface AgentTaskSnapshot {
 }
 
 /**
- * Pure task-state reducer fed by the OpenCode plugin event journal. Events
- * carry lifecycle metadata only, never prompts or message content.
+ * Pure task-state reducer fed by Agent event journals. Events carry lifecycle
+ * metadata only, never prompts or message content.
  */
 export class AgentTaskState {
   private readonly sessions = new Map<string, AgentState>();
-  private notice: { state: 'complete' | 'error'; at: number } | null = null;
+  private notice: { state: 'complete' | 'error'; at: number; provider: string } | null = null;
 
   reset(): void {
     this.sessions.clear();
     this.notice = null;
   }
 
+  /** Clear sessions and pending completion from specific providers (for journal rotation). */
+  resetProviders(providers: readonly string[]): void {
+    const selected = new Set(providers);
+    for (const key of [...this.sessions.keys()]) {
+      const split = key.indexOf(':');
+      if (split > 0 && selected.has(key.slice(0, split))) this.sessions.delete(key);
+    }
+    if (this.notice && selected.has(this.notice.provider)) this.notice = null;
+  }
+
   apply(event: AgentJournalEvent, now = Date.now()): boolean {
     const sessionID = event.sessionID;
     if (!sessionID) return false;
+    const provider = event.provider ?? 'opencode';
+    const sessionKey = `${provider}:${sessionID}`;
 
     switch (event.type) {
       case 'session.inbox.enqueued':
         if (event.itemType !== 'user') return false;
         this.notice = null;
-        this.sessions.set(sessionID, 'working');
+        this.sessions.set(sessionKey, 'working');
         return true;
       case 'session.execution.started':
         this.notice = null;
-        this.sessions.set(sessionID, 'working');
+        this.sessions.set(sessionKey, 'working');
         return true;
       case 'session.step.started':
-        this.sessions.set(sessionID, 'working');
+        this.sessions.set(sessionKey, 'working');
         return true;
       case 'session.text.started':
-        this.sessions.set(sessionID, 'outputting');
+        this.sessions.set(sessionKey, 'outputting');
         return true;
       case 'session.tool.called':
-        this.sessions.set(sessionID, 'tool');
+        this.sessions.set(sessionKey, 'tool');
         return true;
       case 'session.tool.success':
       case 'session.tool.failed':
-        if (this.sessions.has(sessionID)) this.sessions.set(sessionID, 'working');
+        if (this.sessions.has(sessionKey)) this.sessions.set(sessionKey, 'working');
         return true;
       case 'permission.asked':
-        this.sessions.set(sessionID, 'waiting');
+        this.sessions.set(sessionKey, 'waiting');
         return true;
       case 'permission.replied':
-        if (this.sessions.get(sessionID) === 'waiting') this.sessions.set(sessionID, 'working');
+        if (this.sessions.get(sessionKey) === 'waiting') this.sessions.set(sessionKey, 'working');
         return true;
       case 'session.execution.succeeded':
-        this.sessions.delete(sessionID);
-        this.notice = { state: 'complete', at: now };
+        this.sessions.delete(sessionKey);
+        this.notice = { state: 'complete', at: now, provider };
         return true;
       case 'session.execution.failed':
-        this.sessions.delete(sessionID);
-        this.notice = { state: 'error', at: now };
+        this.sessions.delete(sessionKey);
+        this.notice = { state: 'error', at: now, provider };
         return true;
       case 'session.execution.interrupted':
       case 'session.idle':
       case 'session.deleted':
-        this.sessions.delete(sessionID);
+        this.sessions.delete(sessionKey);
+        return true;
+      // Claude Code / Codex / dsh / WorkBuddy command-hook lifecycle events.
+      case 'UserPromptSubmit':
+        this.notice = null;
+        this.sessions.set(sessionKey, 'working');
+        return true;
+      case 'PreToolUse':
+        this.sessions.set(sessionKey, 'tool');
+        return true;
+      case 'PostToolUse':
+      case 'PostToolUseFailure':
+        if (this.sessions.has(sessionKey)) this.sessions.set(sessionKey, 'working');
+        return true;
+      case 'PermissionRequest':
+        this.sessions.set(sessionKey, 'waiting');
+        return true;
+      case 'Stop':
+        this.sessions.delete(sessionKey);
+        this.notice = { state: 'complete', at: now, provider };
+        return true;
+      case 'StopFailure':
+        this.sessions.delete(sessionKey);
+        this.notice = { state: 'error', at: now, provider };
+        return true;
+      case 'SessionEnd':
+      case 'Interrupt':
+        this.sessions.delete(sessionKey);
         return true;
       default:
         return false;

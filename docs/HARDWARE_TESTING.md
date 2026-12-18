@@ -74,6 +74,7 @@
 | 固件编译 | 通过 | 同一官方 QMK 提交 `f1856912`，`arm-none-eabi-gcc 16.2.0`、QMK CLI 1.2.0；新固件 `66132 B`（ELF text `64142` + data `1972`，bss `14408`），SHA-256 `623f3535dd5f0f60c586b1a8f16551b40e5f908efccaa2571de578cc1d038297`；强符号 `via_custom_value_command_kb`、`rgb_matrix_indicators_advanced_kb` 已确认 |
 | 桌面端测试 | 通过 | TypeScript 类型检查通过；7 个测试文件、40 项测试全部通过（新增 Agent 状态机/无线位编码、HID LED 报告描述符解析、VIA `0x16` 命令测试） |
 | OpenCode 插件（V2.5.1） | 通过 | 插件安装到 `~/.config/opencode/plugins/kick75-control.js`，OpenCode 热加载成功；本地事件日志只包含生命周期类型、会话/请求标识与时间戳，不含提示词、回复或工具参数。CDP 实测桌面端能读取事件并将自动状态切到“执行工具”（同时有 2 个活跃会话）；手动预览与恢复自动状态流程正常 |
+| Claude Code / Codex / dsh / WorkBuddy 接入 | 已实现，未实机验证 | 按各自 hooks 协议生成桥接脚本并合并配置（保留既有配置、幂等、损坏配置拒绝覆盖）；使用合成 hook 载荷验证事件状态机、日志脱敏与安装流程。当前环境未安装这些 Agent，未做真实端到端验证，仅 OpenCode 经过真实 Agent 实测 |
 | 旧固件兼容 | 通过 | 在尚未刷入新版固件的键盘上，桌面端正确显示“不支持（需刷固件）”及 `需刷新版固件`，不会误发 Agent 状态；状态/配置功能不受影响 |
 | 2.4G 接收器权限与 HID 描述符 | 通过 | 新 udev 规则授权 `19f5:3247` 的 USB 接口 00 后，节点为 `root:uucp 0660`；解析报告描述符得到键盘 LED 输出报告 Report ID `0`（1 字节，5 个 LED 位 + 3 补齐位）；普通用户通过 `node-hid HIDAsync.open` + `write([0, 0])` 成功写入 2 字节。接口 01/02 仍保持 `root:root 0600` |
 | 固件刷写 | 通过 | 使用 `sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D backups/kick75-control-agent-light-20261217.bin` 刷入；显式匹配 STM32 DFU，未选择同时接入的其他 DFU 设备；日志确认 `Download done`、`File downloaded successfully`、`FLASH_EXIT=0`。刷后停在 `dfuMANIFEST`，按要求拔掉键盘 USB 等 1 秒后正常插回，重新枚举为 `19f5:32d5` |
