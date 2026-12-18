@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+
+permissions:
+  contents: read
 
 env:
   NPM_CONFIG_FETCH_RETRIES: "5"
@@ -122,3 +126,66 @@ jobs:
           path: |
             release/*.exe
             release/*.blockmap
+      - name: Build Windows zip
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm run dist:win:zip
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: kick75-control-windows-zip
+          path: release/*-win.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kick75-control-linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: kick75-control-windows-zip
+          path: dist
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p upload
+          appimage=$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)
+          winzip=$(find dist -maxdepth 1 -name '*-win.zip' -print -quit)
+          [[ -n "$appimage" && -n "$winzip" ]]
+          cp "$appimage" "upload/Kick75.Control-${VERSION}.AppImage"
+          cp "$winzip" "upload/Kick75.Control-${VERSION}-win.zip"
+          cp packaging/linux/install-udev-rule.sh upload/install-udev-rule.sh
+          chmod +x upload/install-udev-rule.sh
+          (cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          cat > release-notes.md <<'EOF'
+          ## 0.6.0 更新
+
+          - 新增 Agent 状态灯，支持 OpenCode、Claude Code（CC）、Codex、dsh（DeepSeek Harness）和 WorkBuddy 自动接入（仅 OpenCode 经过真实 Agent 实测，其余已用模拟事件测试，尚未在真实 Agent 中验证）
+          - Agent 状态灯支持 USB 有线与 2.4G / 蓝牙 HID 传输（USB 与 2.4G 已实机验证，蓝牙尚未实机测试）
+          - 新增 Caps Lock 键背光指示灯，亮度可在灯光页独立调节（1–255）
+          - 新增实时电量、充电、无线链路、系统开关和睡眠状态读取
+          - 新增旋钮旋转方向映射（需刷入扩展固件）
+          - 完善 README 界面截图与多 Agent 接入说明
+
+          Windows 产物尚未实机验证；扩展固件需按 README 自行编译并刷入。
+          EOF
+          gh release create "$TAG" upload/* \
+            --title "Kick75 Control ${VERSION}" \
+            --notes-file release-notes.md \
+            --latest
