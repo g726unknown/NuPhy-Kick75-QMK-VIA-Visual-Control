@@ -34,8 +34,8 @@ An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** on Linu
 
 ## Run It
 
-- **Linux**: download `Kick75 Control-0.6.0.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./"Kick75 Control-0.6.0.AppImage" --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
-- **Windows**: unzip `Kick75 Control-0.6.0-win.zip` and run `Kick75 Control.exe`.
+- **Linux**: download `Kick75 Control-0.6.10.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./"Kick75 Control-0.6.10.AppImage" --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
+- **Windows**: unzip `Kick75 Control-0.6.10-win.zip` and run `Kick75 Control.exe`.
 - Configure with a USB wired connection and close VIA, NuPhyIO, SignalRGB and other HID tools.
 
 ## Features and Firmware Requirements

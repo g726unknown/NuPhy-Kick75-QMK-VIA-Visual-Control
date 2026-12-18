@@ -34,8 +34,8 @@
 
 ## 打开软件
 
-- **Linux**：下载 `Kick75 Control-0.6.0.AppImage`，执行 `chmod +x` 后直接运行；若提示 FUSE 错误，改运行 `./"Kick75 Control-0.6.0.AppImage" --appimage-extract-and-run`。首次使用先运行 `sudo sh install-udev-rule.sh` 并重新插拔键盘。
-- **Windows**：解压 `Kick75 Control-0.6.0-win.zip`，运行其中的 `Kick75 Control.exe`。
+- **Linux**：下载 `Kick75 Control-0.6.10.AppImage`，执行 `chmod +x` 后直接运行；若提示 FUSE 错误，改运行 `./"Kick75 Control-0.6.10.AppImage" --appimage-extract-and-run`。首次使用先运行 `sudo sh install-udev-rule.sh` 并重新插拔键盘。
+- **Windows**：解压 `Kick75 Control-0.6.10-win.zip`，运行其中的 `Kick75 Control.exe`。
 - 配置时请用 USB 有线连接键盘，并关闭 VIA、NuPhyIO、SignalRGB 等占用程序。
 
 ## 功能与固件要求

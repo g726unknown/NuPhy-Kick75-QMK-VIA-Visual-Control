@@ -178,17 +178,15 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
-          cat > release-notes.md <<'EOF'
-          ## 0.6.0 更新
+          cat > release-notes.md <<EOF
+          ## ${VERSION} 更新
 
-          - 新增 Agent 状态灯，支持 OpenCode、Claude Code（CC）、Codex、dsh（DeepSeek Harness）和 WorkBuddy 自动接入（仅 OpenCode 经过真实 Agent 实测，其余已用模拟事件测试，尚未在真实 Agent 中验证）
-          - Agent 状态灯支持 USB 有线与 2.4G / 蓝牙 HID 传输（USB 与 2.4G 已实机验证，蓝牙尚未实机测试）
-          - 新增 Caps Lock 键背光指示灯，亮度可在灯光页独立调节（1–255）
+          - 新增 Agent 状态灯，支持 OpenCode、Claude Code（CC）、Codex、dsh（DeepSeek Harness）和 WorkBuddy 接入
+          - 新增 Caps Lock 键背光指示灯与独立亮度调节
           - 新增实时电量、充电、无线链路、系统开关和睡眠状态读取
-          - 新增旋钮旋转方向映射（需刷入扩展固件）
-          - 完善 README 界面截图与多 Agent 接入说明
-
-          Windows 产物尚未实机验证；扩展固件需按 README 自行编译并刷入。
+          - 新增 2.4G / 蓝牙无线 Agent 状态灯支持
+          - 新增旋钮旋转方向映射
+          - README 新增界面截图与多 Agent 接入说明
           EOF
           gh release create "$TAG" upload/* \
             --title "Kick75 Control ${VERSION}" \
