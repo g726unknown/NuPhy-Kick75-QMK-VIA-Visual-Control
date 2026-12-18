@@ -128,7 +128,12 @@ jobs:
             release/*.blockmap
       - name: Build Windows zip
         if: startsWith(github.ref, 'refs/tags/v')
-        run: npm run dist:win:zip
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $zip = "release/Kick75 Control-$version-win.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path "release/win-unpacked/*" -DestinationPath $zip -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
         with:
