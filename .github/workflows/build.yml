@@ -182,11 +182,12 @@ jobs:
           ## ${VERSION} 更新
 
           - 新增 Agent 状态灯，支持 OpenCode、Claude Code（CC）、Codex、dsh（DeepSeek Harness）和 WorkBuddy 接入
+          - 新增 Agent 页面开机自动启动开关
           - 新增 Caps Lock 键背光指示灯与独立亮度调节
           - 新增实时电量、充电、无线链路、系统开关和睡眠状态读取
           - 新增 2.4G / 蓝牙无线 Agent 状态灯支持
           - 新增旋钮旋转方向映射
-          - README 新增界面截图与多 Agent 接入说明
+          - 补充 Codex 桌面版 hooks 信任引导与 README 界面截图
           EOF
           gh release create "$TAG" upload/* \
             --title "Kick75 Control ${VERSION}" \
