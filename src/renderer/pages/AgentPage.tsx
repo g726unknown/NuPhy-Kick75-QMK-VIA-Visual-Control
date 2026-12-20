@@ -23,6 +23,7 @@ const TRANSPORT_LABELS: Record<AgentRuntimeStatus['transport'], string> = {
 
 export default function AgentPage({ api, onToast }: AgentPageProps) {
   const [status, setStatus] = useState<AgentRuntimeStatus | null>(null);
+  const [autostart, setAutostart] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [dwellDraft, setDwellDraft] = useState('10');
 
@@ -42,8 +43,27 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
   useEffect(() => api.onAgentStatus((next) => setStatus(next)), [api]);
 
   useEffect(() => {
+    let active = true;
+    api.getAutostart()
+      .then((value) => { if (active) setAutostart(value); })
+      .catch(() => { if (active) setAutostart(false); });
+    return () => { active = false; };
+  }, [api]);
+
+  useEffect(() => {
     if (status) setDwellDraft(String(status.dwellSeconds));
   }, [status?.dwellSeconds]);
+
+  const toggleAutostart = (enabled: boolean) => {
+    setBusy(true);
+    api.setAutostart(enabled)
+      .then((next) => {
+        setAutostart(next);
+        onToast('success', next ? '已开启开机自启' : '已关闭开机自启');
+      })
+      .catch((error) => onToast('error', error instanceof Error ? error.message : String(error)))
+      .finally(() => setBusy(false));
+  };
 
   const run = async (action: () => Promise<AgentRuntimeStatus | null>, success?: string) => {
     setBusy(true);
@@ -147,7 +167,16 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
               disabled={!status || busy}
               onChange={(event) => void updateSettings({ background: event.target.checked })}
             />
-            <span><strong>关闭窗口时后台常驻</strong><small>应用驻留系统托盘，继续监控 OpenCode 并驱动键盘</small></span>
+            <span><strong>关闭窗口时后台常驻</strong><small>应用驻留系统托盘，继续监控 Agent 并驱动键盘</small></span>
+          </label>
+          <label className="agent-toggle">
+            <input
+              type="checkbox"
+              checked={autostart ?? false}
+              disabled={autostart === null || busy}
+              onChange={(event) => toggleAutostart(event.target.checked)}
+            />
+            <span><strong>开机自动启动</strong><small>登录系统后在后台托盘启动，保持 Agent 状态灯工作</small></span>
           </label>
           <label className="agent-number">
             <span><strong>完成/错误停留时间（秒）</strong><small>默认 10 秒；0 表示完成后立即恢复空闲</small></span>

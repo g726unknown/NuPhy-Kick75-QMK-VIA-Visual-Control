@@ -1,7 +1,14 @@
 import { app, shell, BrowserWindow, ipcMain, Tray, Menu, nativeImage } from 'electron';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { HidService } from './hid-service';
 import { AgentController } from './agent-controller';
+import {
+  isLinuxAutostartEnabled,
+  resolveAutostartLaunch,
+  setLinuxAutostartEnabled,
+  type AutostartLaunch,
+} from './autostart';
 import { saveProfile, loadProfile, backupProfile } from './profile-store';
 import type { AgentIntegrationId, AgentRuntimeStatus, KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
 
@@ -14,6 +21,78 @@ let tray: Tray | null = null;
 let agent: AgentController | undefined;
 let isQuitting = false;
 let cleaningUp = false;
+const launchHidden = process.argv.includes('--hidden');
+
+function detectAppImagePath(): string | undefined {
+  if (process.env.APPIMAGE && existsSync(process.env.APPIMAGE)) return process.env.APPIMAGE;
+  if (process.platform !== 'linux') return undefined;
+  let pid = process.ppid;
+  for (let depth = 0; depth < 4 && pid > 1; depth += 1) {
+    try {
+      const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
+      const candidate = cmdline[0];
+      if (candidate && /\.appimage$/i.test(basename(candidate)) && existsSync(candidate)) return candidate;
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const close = stat.lastIndexOf(')');
+      if (close < 0) break;
+      const fields = stat.slice(close + 2).split(' ');
+      const ppid = Number.parseInt(fields[1] ?? '', 10);
+      if (!Number.isFinite(ppid) || ppid <= 1) break;
+      pid = ppid;
+    } catch {
+      break;
+    }
+  }
+  return undefined;
+}
+
+function currentAutostartLaunch(): AutostartLaunch {
+  return resolveAutostartLaunch({
+    platform: process.platform,
+    appImage: detectAppImagePath(),
+    execPath: process.execPath,
+    isPackaged: app.isPackaged,
+    appPath: app.getAppPath(),
+  });
+}
+
+async function getAutostartEnabled(): Promise<boolean> {
+  if (process.platform === 'linux') return isLinuxAutostartEnabled(app.getPath('appData'));
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    const launch = currentAutostartLaunch();
+    return app.getLoginItemSettings({ path: launch.command, args: launch.args }).openAtLogin;
+  }
+  return false;
+}
+
+async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
+  const launch = currentAutostartLaunch();
+  if (process.platform === 'linux') {
+    return setLinuxAutostartEnabled(app.getPath('appData'), enabled, launch);
+  }
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    app.setLoginItemSettings({ openAtLogin: enabled, path: launch.command, args: launch.args });
+    return app.getLoginItemSettings({ path: launch.command, args: launch.args }).openAtLogin;
+  }
+  return false;
+}
+
+async function refreshAutostartIfEnabled(): Promise<void> {
+  try {
+    const launch = currentAutostartLaunch();
+    if (process.platform === 'linux') {
+      if (await isLinuxAutostartEnabled(app.getPath('appData'))) {
+        await setLinuxAutostartEnabled(app.getPath('appData'), true, launch);
+      }
+    } else if (process.platform === 'win32' || process.platform === 'darwin') {
+      if (app.getLoginItemSettings({ path: launch.command, args: launch.args }).openAtLogin) {
+        app.setLoginItemSettings({ openAtLogin: true, path: launch.command, args: launch.args });
+      }
+    }
+  } catch {
+    // Best effort; the user can toggle autostart again from the UI.
+  }
+}
 
 const hid = new HidService((message) => mainWindow?.webContents.send('device:disconnect', message));
 hid.onConnectionChange = (connection) => {
@@ -67,7 +146,9 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
-  mainWindow.on('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('ready-to-show', () => {
+    if (!launchHidden || !tray) mainWindow?.show();
+  });
   mainWindow.on('close', (event) => {
     if (!isQuitting && tray && agent?.getBackgroundEnabled()) {
       event.preventDefault();
@@ -118,6 +199,8 @@ function registerIpc(): void {
   ipcMain.handle('agent:settings', (_event, patch) => agent ? agent.setSettings(patch) : null);
   ipcMain.handle('agent:manual', (_event, state) => agent ? agent.setManualState(state) : null);
   ipcMain.handle('agent:install-integration', (_event, id: AgentIntegrationId) => agent ? agent.installIntegration(id) : null);
+  ipcMain.handle('autostart:get', () => getAutostartEnabled());
+  ipcMain.handle('autostart:set', (_event, enabled: boolean) => setAutostartEnabled(Boolean(enabled)));
   ipcMain.handle('caps-light:get', () => hid.getCapsBrightness());
   ipcMain.handle('caps-light:set', (_event, value: number) => hid.setCapsBrightness(value));
 }
@@ -125,8 +208,9 @@ function registerIpc(): void {
 app.whenReady().then(async () => {
   app.setAppUserModelId('app.kick75.control');
   registerIpc();
-  createWindow();
+  await refreshAutostartIfEnabled();
   createTray();
+  createWindow();
   agent = new AgentController(hid);
   agent.on('change', (status: AgentRuntimeStatus) => {
     mainWindow?.webContents.send('agent:status', status);

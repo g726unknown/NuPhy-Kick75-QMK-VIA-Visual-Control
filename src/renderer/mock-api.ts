@@ -27,6 +27,7 @@ export class MockKeyboardApi implements KeyboardApi {
   private agentSettings: AgentSettings = { enabled: true, dwellSeconds: 10, background: false };
   private agentManual: AgentState | null = null;
   private agentIntegrations = new Set<AgentIntegrationId>();
+  private autostart = false;
   private capsBrightness = 255;
 
   async listDevices() { await pause(); return [this.device]; }
@@ -120,6 +121,8 @@ export class MockKeyboardApi implements KeyboardApi {
     this.agentIntegrations.add(id);
     return this.mockAgentStatus();
   }
+  async getAutostart() { await pause(); return this.autostart; }
+  async setAutostart(enabled: boolean) { await pause(); this.autostart = Boolean(enabled); return this.autostart; }
   async getCapsBrightness() { await pause(); return this.capsBrightness; }
   async setCapsBrightness(value: number) {
     await pause();

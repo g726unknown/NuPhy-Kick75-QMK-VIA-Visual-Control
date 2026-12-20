@@ -167,6 +167,8 @@ export interface KeyboardApi {
   setAgentSettings(patch: Partial<AgentSettings>): Promise<AgentRuntimeStatus>;
   setAgentManualState(state: AgentState | null): Promise<AgentRuntimeStatus>;
   installAgentIntegration(id: AgentIntegrationId): Promise<AgentRuntimeStatus>;
+  getAutostart(): Promise<boolean>;
+  setAutostart(enabled: boolean): Promise<boolean>;
   getCapsBrightness(): Promise<number | null>;
   setCapsBrightness(value: number): Promise<number>;
   onAgentStatus(callback: (status: AgentRuntimeStatus) => void): () => void;
