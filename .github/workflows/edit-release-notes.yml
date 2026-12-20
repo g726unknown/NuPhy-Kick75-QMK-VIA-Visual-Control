@@ -1,0 +1,28 @@
+name: Edit release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/edit-release-notes.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update v0.6.11 release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## 0.6.11 更新
+
+          - 新增 Agent 页面开机自动启动开关（登录后在后台托盘启动）
+          - 补充 Codex 桌面版 hooks 信任引导（Settings → Hooks / Review hooks）
+          - 更新 README 界面截图与版本号
+          EOF
+          gh release edit v0.6.11 --notes-file release-notes.md
