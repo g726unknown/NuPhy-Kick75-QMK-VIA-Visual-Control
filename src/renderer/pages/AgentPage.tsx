@@ -217,7 +217,7 @@ export default function AgentPage({ api, onToast }: AgentPageProps) {
             </div>
           ))}
         </div>
-        <p>OpenCode 安装后会自动加载插件；Codex 首次需在 CLI 中执行 <code>/hooks</code> 信任钩子；Claude Code、dsh 和 WorkBuddy 安装后重启对应 CLI 生效。完成/错误状态保持设定秒数后恢复原厂侧灯、电量与 RF 指示。</p>
+        <p>OpenCode 安装后会自动加载插件；Codex 首次需在桌面版 Settings → Hooks 或输入框 Review hooks 中信任钩子（CLI 可在会话内输入 <code>/hooks</code>）；Claude Code、dsh 和 WorkBuddy 安装后重启对应 CLI 生效。完成/错误状态保持设定秒数后恢复原厂侧灯、电量与 RF 指示。</p>
       </div>
     </section>
   );

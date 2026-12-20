@@ -19,7 +19,7 @@ export const AGENT_INTEGRATION_LABELS: Record<AgentIntegrationId, string> = {
 export const AGENT_INTEGRATION_NOTES: Record<AgentIntegrationId, string> = {
   opencode: '写入 OpenCode 插件；插件只记录会话生命周期元数据。',
   'claude-code': '写入 settings.json 的 hooks；重启 Claude Code 后生效。',
-  codex: '写入 hooks.json；首次使用需在 Codex 中运行 /hooks 并信任。',
+  codex: '写入 hooks.json；需在 Codex 桌面版 Settings → Hooks（或输入框 Review hooks）中信任；CLI 可在会话内运行 /hooks。',
   dsh: '在 cordis.patch.yml 挂载官方 hooks 桥；需要较新版本 dsh。',
   workbuddy: '写入 WorkBuddy settings.json 的 hooks；重启后生效。',
 };
