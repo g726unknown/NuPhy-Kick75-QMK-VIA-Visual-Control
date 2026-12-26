@@ -136,6 +136,16 @@ uint8_t kick75_agent_get_state(void) {
         return kick75_agent_get_usb_state();
     }
 
+    // Give the stock pairing/reconnection indicators priority and do not
+    // complete a symbol sequence across a wireless outage.
+    if (dev_info.rf_state != RF_CONNECT) {
+        last_wireless_symbol = wireless_symbol_from_led(dev_info.rf_led);
+        last_wireless_state = KICK75_AGENT_STATE_IDLE;
+        wireless_history_len = wireless_candidate_n = 0;
+        wireless_candidate = 0xFF;
+        return KICK75_AGENT_STATE_IDLE;
+    }
+
     uint8_t symbol = wireless_symbol_from_led(dev_info.rf_led);
     if (symbol != last_wireless_symbol) {
         last_wireless_symbol  = symbol;

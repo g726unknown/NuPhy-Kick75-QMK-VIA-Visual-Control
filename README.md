@@ -4,6 +4,20 @@
 
 面向 **NuPhy Kick75 QMK/VIA 版** 的离线桌面配置器，支持 Linux 和 Windows。除了 VIA 的键位、灯光和宏配置，刷入 [`firmware/`](firmware/README.md) 扩展固件后，还能使用电量读取、Caps 键指示灯、旋钮方向映射和本地 AI Agent 状态灯。
 
+## v0.6.12 · 2.4G 无线稳定性改进
+
+扩展固件修复了原厂固件在无线通信和按键处理中的几处问题，重点改善游戏中长按按键和断线后的恢复。
+
+- **长按不误休眠。** 持续按住 W 或方向键时，键盘会保持活跃并继续上报按键状态。
+- **断线自动恢复。** 串口收发异常时限制等待时间，自动尝试重连，必要时复位无线模块。重连后同步当前按键状态，减少松键后仍被识别为按住的情况。
+- **修正按键报告。** 修复原厂鼠标键、媒体键和系统键发送报告时的参数错误。配对或重连时，Agent 侧灯会让出原厂连接提示。
+
+**升级桌面应用不会自动更新键盘。** 这些改进需要单独刷入扩展固件，**仅适用于 NuPhy Kick75 QMK/VIA ANSI**。请勿刷入 NuPhyIO 版、其他布局或接收器。刷写可能重置键位、灯光和宏，请先备份 VIA 配置和原厂固件。
+
+[下载 ANSI 扩展固件（.bin）](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) · [对应源码包](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) · [校验值](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) · [备份、刷写与回退](firmware/README.md#刷写与回退)
+
+新版已通过无线故障模拟、实机刷写和 Flash 读回校验，并在 USB 模式下恢复和核对了 VIA 配置。长时间 2.4G 游戏中的表现仍待实机验证，详见[测试记录](docs/HARDWARE_TESTING.md)。
+
 ## 和普通 VIA 有什么不同？
 
 | 对比 | 普通 VIA（原厂固件） | Kick75 Control |
@@ -34,8 +48,10 @@
 
 ## 打开软件
 
-- **Linux**：下载 `Kick75 Control-0.6.11.AppImage`，执行 `chmod +x` 后直接运行；若提示 FUSE 错误，改运行 `./"Kick75 Control-0.6.11.AppImage" --appimage-extract-and-run`。首次使用先运行 `sudo sh install-udev-rule.sh` 并重新插拔键盘。
-- **Windows**：解压 `Kick75 Control-0.6.11-win.zip`，运行其中的 `Kick75 Control.exe`。
+从 [v0.6.12 发布页](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/tag/v0.6.12) 下载对应平台的文件。
+
+- **Linux**：下载 `Kick75.Control-0.6.12.AppImage`，执行 `chmod +x` 后直接运行；若提示 FUSE 错误，改运行 `./Kick75.Control-0.6.12.AppImage --appimage-extract-and-run`。首次使用先运行 `sudo sh install-udev-rule.sh` 并重新插拔键盘。
+- **Windows**：解压 `Kick75.Control-0.6.12-win.zip`，运行其中的 `Kick75 Control.exe`。
 - 配置时请用 USB 有线连接键盘，并关闭 VIA、NuPhyIO、SignalRGB 等占用程序。
 
 ## 功能与固件要求
@@ -47,7 +63,7 @@
 ## 已知限制
 
 - 仅支持 Kick75 QMK/VIA ANSI，不适用于 NuPhyIO 版。
-- 原厂固件不提供电量、Caps 键指示灯或 Agent 状态灯：要使用这些功能或旋钮方向映射，必须自行编译并刷入本项目 `firmware/` 中的扩展固件；刷写前请备份配置与原厂固件。
+- 原厂固件不提供电量、Caps 键指示灯或 Agent 状态灯：要使用这些功能或旋钮方向映射，请刷入发布页提供的 ANSI 扩展固件，或[自行编译](firmware/README.md#应用补丁)；刷写前请备份配置与原厂固件。
 - QMK 会量化亮度，界面显示真实读回值；充电时原厂固件可能将电量强制显示为 100%。
 - 电量读数仅在 USB 有线模式下验证；无线（2.4G／蓝牙）模式及非充电状态下的电量读数尚未实机确认。
 

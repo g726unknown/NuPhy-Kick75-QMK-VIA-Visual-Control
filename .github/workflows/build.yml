@@ -50,6 +50,7 @@ jobs:
           done
       - run: npm run typecheck
       - run: npm test
+      - run: python3 firmware/tests/run.py
       - run: npm run build
 
   linux:
@@ -156,6 +157,24 @@ jobs:
         with:
           name: kick75-control-windows-zip
           path: dist
+      - name: Check version and prepare optional firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p 'require("./package.json").version')"
+          [[ "$GITHUB_REF_NAME" == "v$VERSION" ]]
+          fw="Kick75.QMK.VIA.ANSI-$VERSION.bin"
+          if [[ -f "firmware/prebuilt/$fw" ]]; then
+            (cd firmware/prebuilt && sha256sum -c SHA256SUMS.txt)
+            qmk="$RUNNER_TEMP/nuphy-qmk"
+            git init -q "$qmk"
+            git -C "$qmk" fetch --depth=1 https://github.com/nuphy-src/qmk_firmware.git f1856912d603800eaca227ae2e1c5c8548fdf261
+            git -C "$qmk" checkout -q --detach FETCH_HEAD
+            git -C "$qmk" submodule update --init --depth 1 --jobs 4 lib/chibios lib/chibios-contrib lib/lufa lib/printf
+            python3 firmware/tests/run.py "$qmk"
+            bash firmware/package-source.sh "$qmk" upload
+            cp "firmware/prebuilt/$fw" upload/
+          fi
       - name: Prepare release assets
         shell: bash
         run: |
@@ -178,18 +197,10 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
-          cat > release-notes.md <<EOF
-          ## ${VERSION} 更新
-
-          - 新增 Agent 状态灯，支持 OpenCode、Claude Code（CC）、Codex、dsh（DeepSeek Harness）和 WorkBuddy 接入
-          - 新增 Agent 页面开机自动启动开关
-          - 新增 Caps Lock 键背光指示灯与独立亮度调节
-          - 新增实时电量、充电、无线链路、系统开关和睡眠状态读取
-          - 新增 2.4G / 蓝牙无线 Agent 状态灯支持
-          - 新增旋钮旋转方向映射
-          - 补充 Codex 桌面版 hooks 信任引导与 README 界面截图
-          EOF
-          gh release create "$TAG" upload/* \
+          notes=(--generate-notes)
+          if [[ -f "docs/releases/$VERSION.md" ]]; then
+            notes=(--notes-file "docs/releases/$VERSION.md")
+          fi
+          gh release create "$TAG" upload/* --verify-tag \
             --title "Kick75 Control ${VERSION}" \
-            --notes-file release-notes.md \
-            --latest
+            "${notes[@]}" --latest

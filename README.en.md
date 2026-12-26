@@ -4,6 +4,20 @@
 
 An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** on Linux and Windows. Beyond VIA's keymaps, lighting and macros, the [`firmware/`](firmware/README.md) extension adds battery status, a Caps-key indicator, knob direction mapping and local AI Agent lighting.
 
+## v0.6.12 · Improved 2.4 GHz wireless stability
+
+The optional firmware fixes several issues in the stock firmware that can affect gaming and recovery from a lost connection.
+
+- **Held keys keep the keyboard awake.** Holding W or an arrow key keeps key reports active even when no other keys change.
+- **Automatic recovery.** The firmware limits how long it waits for serial writes, retries the connection and resets the radio if necessary. After reconnecting, it sends the current key state so keys released while offline are less likely to stay pressed on the host.
+- **Correct report handling.** Mouse keys, media keys and system keys now send reports with the correct arguments. The stock pairing and reconnection lights take priority over Agent indicators.
+
+**Updating the desktop app does not flash the keyboard.** These fixes require a separate firmware update for the **NuPhy Kick75 QMK/VIA ANSI only**. Never flash this file to a NuPhyIO model, another layout or the receiver. Back up your VIA profile and original firmware first. Flashing can reset keymaps, lighting and macros.
+
+[ANSI firmware (.bin)](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) · [Matching source archive](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) · [Checksums](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) · [Backup, flashing and rollback (Chinese)](firmware/README.md#刷写与回退)
+
+The firmware passed simulated wireless fault tests and a byte-for-byte readback after flashing a real keyboard. We restored and verified the VIA profile over USB. Extended gaming sessions on 2.4 GHz still need hardware testing. See the [test record](docs/HARDWARE_TESTING.md).
+
 ## What's different from standard VIA?
 
 | Comparison | Standard VIA (stock firmware) | Kick75 Control |
@@ -34,8 +48,10 @@ An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** on Linu
 
 ## Run It
 
-- **Linux**: download `Kick75 Control-0.6.11.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./"Kick75 Control-0.6.11.AppImage" --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
-- **Windows**: unzip `Kick75 Control-0.6.11-win.zip` and run `Kick75 Control.exe`.
+Download the files for your platform from the [v0.6.12 release](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/tag/v0.6.12).
+
+- **Linux**: download `Kick75.Control-0.6.12.AppImage`, run `chmod +x` on it, then launch it. If FUSE reports an error, run `./Kick75.Control-0.6.12.AppImage --appimage-extract-and-run` instead. First-time users should run `sudo sh install-udev-rule.sh` once and reconnect the keyboard.
+- **Windows**: unzip `Kick75.Control-0.6.12-win.zip` and run `Kick75 Control.exe`.
 - Configure with a USB wired connection and close VIA, NuPhyIO, SignalRGB and other HID tools.
 
 ## Features and Firmware Requirements
@@ -47,7 +63,7 @@ An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** on Linu
 ## Known Limitations
 
 - Supports the Kick75 QMK/VIA ANSI edition only; not NuPhyIO.
-- Stock firmware does not expose battery data, a Caps key indicator or the Agent light: **to use those features or knob direction mapping you must build and flash the extension firmware provided in `firmware/`**; back up your configuration and stock firmware first.
+- Battery data, the Caps-key indicator, Agent lighting and knob rotation mapping require the extension firmware. Use the ANSI binary from the release or [build it from source](firmware/README.md#应用补丁).
 - QMK quantizes brightness; the UI displays the real readback. Stock firmware may force battery to 100% while charging.
 - Battery readings have been verified only over USB wired mode; wireless (2.4G/Bluetooth) and non-charging battery readings are not yet confirmed on hardware.
 
