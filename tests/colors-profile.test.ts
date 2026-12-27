@@ -52,3 +52,23 @@ describe('colors and profile validation', () => {
     expect(() => validateSnapshot(badLighting)).toThrow(/灯光字段/);
   });
 });
+
+describe('restore preflight', () => {
+  const sample = makeProfile({ ...snapshot(), capsBrightness: 111 }, connection);
+  it('rejects incompatible numeric keycodes and excess layers', () => {
+    expect(() => validateProfile(sample, { ...connection, protocolVersion: 11 })).toThrow(/VIA 11/);
+    expect(() => validateProfile(sample, { ...connection, layerCount: 4 })).toThrow(/层数/);
+  });
+  it('catches broken macros before rendering and validates capacity before writes', () => {
+    expect(() => validateProfile({ ...sample, macros: ['', '{'] })).toThrow(/M1.*未闭合/);
+    expect(() => profileToSnapshot({ ...sample, macros: [''] }, snapshot())).toThrow(/槽位/);
+    expect(() => profileToSnapshot({ ...sample, macros: Array(16).fill('a'.repeat(100)) }, snapshot())).toThrow(/容量/);
+  });
+  it('preserves Caps when absent, validates its range and skips unsupported hardware', () => {
+    const target = { ...snapshot(), capsBrightness: 222 };
+    expect(profileToSnapshot(sample, target).capsBrightness).toBe(111);
+    expect(profileToSnapshot({ ...sample, capsBrightness: undefined }, target).capsBrightness).toBe(222);
+    expect(profileToSnapshot(sample, snapshot()).capsBrightness).toBeUndefined();
+    expect(() => validateProfile({ ...sample, capsBrightness: 0 })).toThrow(/Caps/);
+  });
+});

@@ -22,16 +22,26 @@
 #define KICK75_AGENT_FLAG_WIRELESS_STATE   0x02
 
 extern DEV_INFO_STRUCT dev_info;
+extern USART_MGR_STRUCT Usart_Mgr;
 extern user_config_t user_config;
 
 /* Written from the RF/main context, read from the VIA command handler. */
+// dev_sts_sync polls every 200 ms. Expire a sample after ten missed polls.
+#define KICK75_STATUS_TIMEOUT_MS 2000
+static volatile uint32_t kick75_status_time;
+static volatile uint8_t  kick75_battery = 0xFF;
 static volatile bool    kick75_status_valid      = false;
 static volatile uint8_t kick75_status_valid_mode = 0xFF;
 
 /* Called only after rf.c accepts a matching RF status packet. */
 void kick75_rf_status_mark_valid(void) {
-    kick75_status_valid      = true;
+    // The stock parser retains the previous value on out-of-range input.
+    // Check the matched frame before trusting the (charge-adjusted) value.
+    kick75_status_valid = false;
+    kick75_battery = Usart_Mgr.RXDBuf[8] <= 100 ? dev_info.rf_baterry : 0xFF;
+    kick75_status_time = timer_read32();
     kick75_status_valid_mode = dev_info.link_mode;
+    kick75_status_valid = true;
 }
 
 #ifdef VIA_ENABLE
@@ -85,23 +95,27 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
         return;
     }
 
-    const bool status_valid = kick75_status_valid && kick75_status_valid_mode == dev_info.link_mode;
+    const bool status_valid = kick75_status_valid && kick75_status_valid_mode == dev_info.link_mode &&
+                              timer_elapsed32(kick75_status_time) < KICK75_STATUS_TIMEOUT_MS;
     if (!status_valid) kick75_status_valid = false;
 
     uint8_t flags = 0;
     if (status_valid) flags |= (1 << 0);
-    if (dev_info.rf_charge & 0x01) flags |= (1 << 1);
-    if (dev_info.rf_charge == 0x03) flags |= (1 << 2);
-    if (dev_info.link_mode == LINK_USB || dev_info.rf_state == RF_CONNECT) flags |= (1 << 3);
+    if (status_valid && (dev_info.rf_charge & 0x01)) flags |= (1 << 1);
+    if (status_valid && dev_info.rf_charge == 0x03) flags |= (1 << 2);
+    if (dev_info.link_mode == LINK_USB || (status_valid && dev_info.rf_state == RF_CONNECT)) flags |= (1 << 3);
     if (user_config.sleep_enable) flags |= (1 << 4);
 
+#ifdef VIA_EEPROM_ALLOW_RESET
+    flags |= (1 << 5);
+#endif
     const uint32_t uptime = timer_read32();
     const uint16_t sequence = ++kick75_status_sequence;
 
     data[3] = KICK75_STATUS_VERSION;
     data[4] = flags;
-    data[5] = status_valid ? dev_info.rf_baterry : 0xFF;
-    data[6] = dev_info.rf_charge;
+    data[5] = status_valid ? kick75_battery : 0xFF;
+    data[6] = status_valid ? dev_info.rf_charge : 0;
     data[7] = dev_info.link_mode;
     data[8] = dev_info.rf_state;
     data[9] = dev_info.sys_sw_state;

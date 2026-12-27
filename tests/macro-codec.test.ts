@@ -29,3 +29,10 @@ import { decodeMacroBuffer, encodeMacroExpression, encodeMacros, macroByteUsage 
     expect(() => encodeMacroExpression('{}')).toThrow(/空/);
   });
 });
+
+it('never puts a null action or a five-digit delay into the QMK stream', () => {
+  expect(() => encodeMacroExpression('{KC_NO}')).toThrow(/KC_NO/);
+  expect(() => encodeMacroExpression('{KC_A,KC_NO}')).toThrow(/KC_NO/);
+  expect(encodeMacroExpression('{00001}A')).toEqual(encodeMacroExpression('{1}A'));
+  expect(() => decodeMacroBuffer([1, 1, 0, 0], 1)).toThrow();
+});

@@ -24,6 +24,7 @@ interface MacrosPageProps {
   connected: boolean;
   value: MacroState | null;
   busy: boolean;
+  dirtyRef: { current: boolean };
   onSave: (macros: string[]) => Promise<void>;
   onReload: () => Promise<void>;
 }
@@ -155,7 +156,7 @@ function nextTask(): Promise<void> {
   });
 }
 
-export default function MacrosPage({ connected, value, busy, onSave, onReload }: MacrosPageProps) {
+export default function MacrosPage({ connected, value, busy, onSave, onReload, dirtyRef }: MacrosPageProps) {
   const [drafts, setDrafts] = useState<string[]>(() => normalizeMacros(value));
   const [activeSlot, setActiveSlot] = useState(0);
   const [mode, setMode] = useState<'edit' | 'record'>('edit');
@@ -334,6 +335,10 @@ export default function MacrosPage({ connected, value, busy, onSave, onReload }:
     [drafts, baseline],
   );
   const hasDirty = dirtySlots.some(Boolean);
+  useEffect(() => {
+    dirtyRef.current = hasDirty;
+    return () => { dirtyRef.current = false; };
+  }, [dirtyRef, hasDirty]);
   const hasInvalid = validation.invalidSlots.length > 0;
 
   const bufferSize = value?.bufferSize ?? 0;
@@ -348,6 +353,7 @@ export default function MacrosPage({ connected, value, busy, onSave, onReload }:
 
   const handleReload = async () => {
     if (!connected || busy || pendingAction !== null) return;
+    if (hasDirty && !window.confirm('重新读取会丢弃未保存的宏，确定继续吗？')) return;
     if (recordingRef.current) stopRecording(false);
     setNotice(null);
     setPendingAction('reload');

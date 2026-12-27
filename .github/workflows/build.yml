@@ -50,7 +50,12 @@ jobs:
           done
       - run: npm run typecheck
       - run: npm test
-      - run: python3 firmware/tests/run.py
+      - name: Test RF, debounce and the patched NuPhy firmware
+        run: |
+          qmk="$RUNNER_TEMP/kick75-test-qmk"
+          git init -q "$qmk"
+          git -C "$qmk" fetch --depth=1 https://github.com/nuphy-src/qmk_firmware.git f1856912d603800eaca227ae2e1c5c8548fdf261
+          python3 firmware/tests/run.py "$qmk"
       - run: npm run build
 
   linux:
@@ -166,6 +171,9 @@ jobs:
           fw="Kick75.QMK.VIA.ANSI-$VERSION.bin"
           if [[ -f "firmware/prebuilt/$fw" ]]; then
             (cd firmware/prebuilt && sha256sum -c SHA256SUMS.txt)
+            bash firmware/release-inputs.sh | diff -u "firmware/prebuilt/$fw.inputs" -
+            grep -Fq "$fw" firmware/SOURCE.md
+            grep -Fq "$(sha256sum "firmware/prebuilt/$fw" | cut -d' ' -f1)" firmware/SOURCE.md
             qmk="$RUNNER_TEMP/nuphy-qmk"
             git init -q "$qmk"
             git -C "$qmk" fetch --depth=1 https://github.com/nuphy-src/qmk_firmware.git f1856912d603800eaca227ae2e1c5c8548fdf261

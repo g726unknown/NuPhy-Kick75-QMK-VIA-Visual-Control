@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
+import { makeProfile, profileToSnapshot, validateProfile } from '../shared/profile';
 import { KICK75 } from '../shared/constants';
-import type { AgentCapabilities, AgentState, DeviceInfo, ConnectionInfo, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from '../shared/types';
+import type { AgentCapabilities, AgentState, DeviceInfo, ConnectionInfo, ProfileFile, KeyboardSnapshot, KeyboardStatus, LightingState, MacroState } from '../shared/types';
 import { ViaProtocol, type HidTransport } from '../shared/via-protocol';
 
 type HidDevice = {
@@ -15,12 +16,12 @@ type HidDevice = {
 
 type HidHandle = {
   write(data: number[]): Promise<number>;
-  read(timeout?: number): Promise<number[]>;
-  close(): void;
+  read(timeout?: number): Promise<number[] | undefined>;
+  close(): Promise<void>;
 };
 
 type HidModule = {
-  devices(vendorId?: number, productId?: number): HidDevice[];
+  devicesAsync(vendorId?: number, productId?: number): Promise<HidDevice[]>;
   HIDAsync: { open(path: string): Promise<HidHandle> };
 };
 
@@ -31,7 +32,7 @@ class NodeHidTransport implements HidTransport {
   }
   async read(timeoutMs: number): Promise<Uint8Array> {
     const data = await this.device.read(timeoutMs);
-    if (!data.length) throw new Error('等待键盘响应超时');
+    if (!data?.length) throw new Error('等待键盘响应超时');
     const normalized = data[0] === 0 ? data.slice(1) : data;
     return Uint8Array.from(normalized.slice(0, 32));
   }
@@ -53,10 +54,17 @@ export class HidService {
   private onDisconnect?: (message: string) => void;
   private monitor?: NodeJS.Timeout;
   private monitoring = false;
+  private queue = Promise.resolve();
+  private nextSession = 0;
   private connecting?: Promise<ConnectionInfo>;
   onConnectionChange?: (connection: ConnectionInfo) => void;
 
-  constructor(onDisconnect?: (message: string) => void) {
+  constructor(
+    onDisconnect?: (message: string) => void,
+    private readonly backup?: (profile: ProfileFile) => Promise<string>,
+    hid?: HidModule,
+  ) {
+    this.hid = hid;
     this.onDisconnect = onDisconnect;
   }
 
@@ -78,7 +86,7 @@ export class HidService {
   async listDevices(): Promise<DeviceInfo[]> {
     try {
       const hid = await this.loadHid();
-      return hid.devices(KICK75.vendorId, KICK75.productId)
+      return (await hid.devicesAsync(KICK75.vendorId, KICK75.productId))
         .filter((device) => device.path && (!device.usagePage || device.usagePage === KICK75.usagePage) && (!device.usage || device.usage === KICK75.usage))
         .map((device) => ({
           path: device.path!,
@@ -96,7 +104,7 @@ export class HidService {
 
   async connect(path?: string): Promise<ConnectionInfo> {
     if (this.connecting) return this.connecting;
-    this.connecting = this.doConnect(path);
+    this.connecting = this.enqueue(() => this.doConnect(path));
     try {
       return await this.connecting;
     } finally {
@@ -105,9 +113,10 @@ export class HidService {
   }
 
   private async doConnect(path?: string): Promise<ConnectionInfo> {
-    await this.disconnect();
+    await this.closeConnection();
     try {
       const devices = await this.listDevices();
+      if (!path && devices.length > 1) throw new Error('检测到多个 Kick75 接口，请手动选择键盘');
       const selected = path ? devices.find((device) => device.path === path) : devices[0];
       if (!selected) throw new Error('未找到 Kick75 的 VIA Raw HID 接口。请将键盘切到有线模式并使用数据线连接。');
       const hid = await this.loadHid();
@@ -116,11 +125,13 @@ export class HidService {
       const protocolVersion = await this.protocol.getProtocolVersion();
       if (protocolVersion < 11 || protocolVersion > 13) throw new Error(`Kick75 Control 支持 VIA 协议 11–13，当前设备协议为 ${protocolVersion}`);
       const layerCount = await this.protocol.getLayerCount();
+      if (!layerCount || layerCount > 8) throw new Error('键盘报告了无效的层数');
       const encoders = await this.protocol.getEncoders(0);
       const status = await this.protocol.getStatus();
       const agent = await this.protocol.getAgentCapabilities();
       this.connection = {
-        connected: true, device: selected, protocolVersion, layerCount,
+        connected: true, sessionId: ++this.nextSession, device: selected, protocolVersion, layerCount,
+        resetSupported: status?.resetSupported === true,
         encodersSupported: encoders.length > 0, firmwareExtension: status !== null,
         agentLightSupported: agent !== null,
         agentCapsOnCapsKey: agent?.capsOnCapsKey ?? false,
@@ -130,14 +141,18 @@ export class HidService {
       this.notifyConnectionChange();
       return this.connection;
     } catch (error) {
-      await this.disconnect();
+      await this.closeConnection();
       const friendly = friendlyError(error);
       this.connection = { connected: false, error: friendly.message };
       throw friendly;
     }
   }
 
-  async disconnect(): Promise<void> {
+  disconnect(): Promise<void> {
+    return this.enqueue(() => this.closeConnection());
+  }
+
+  private async closeConnection(): Promise<void> {
     const wasConnected = this.connection.connected;
     if (this.monitor) clearInterval(this.monitor);
     this.monitor = undefined;
@@ -146,7 +161,7 @@ export class HidService {
     if (this.handle) {
       const handle = this.handle;
       this.handle = undefined;
-      try { handle.close(); } catch { /* Device may already be unplugged. */ }
+      try { await handle.close(); } catch { /* Device may already be unplugged. */ }
     }
     if (wasConnected) this.notifyConnectionChange();
   }
@@ -161,10 +176,12 @@ export class HidService {
       if (!this.connection.connected || !selected || this.monitoring) return;
       this.monitoring = true;
       void this.listDevices().then(async (devices) => {
-        if (this.connection.connected && !devices.some((device) => device.path === selected.path)) {
-          const message = 'Kick75 的 Raw HID 接口已断开';
-          await this.disconnect();
-          this.onDisconnect?.(message);
+        if (!devices.some((device) => device.path === selected.path)) {
+          await this.enqueue(async () => {
+            if (this.connection.device !== selected) return;
+            await this.closeConnection();
+            this.onDisconnect?.('Kick75 的 Raw HID 接口已断开');
+          });
         }
       }).catch(() => {
         // A transient enumeration error must not cause writes or a forced disconnect.
@@ -178,16 +195,34 @@ export class HidService {
     return this.protocol;
   }
 
-  private async run<T>(operation: () => Promise<T>): Promise<T> {
-    try { return await operation(); }
-    catch (error) {
-      const friendly = friendlyError(error);
-      if (/timeout|超时|disconnect|removed|could not read|could not write|cannot read|cannot write|HID device/i.test(friendly.message)) {
-        this.connection = { ...this.connection, connected: false, error: friendly.message };
-        this.notifyConnectionChange();
-        this.onDisconnect?.(friendly.message);
+  // Keep complete transactions (including backup and readback) on one handle.
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation);
+    this.queue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private run<T>(operation: () => Promise<T>, sessionId = this.connection.sessionId): Promise<T> {
+    return this.enqueue(async () => {
+      if (!sessionId || sessionId !== this.connection.sessionId) throw new Error('连接已变化，请重新读取键盘');
+      try { return await operation(); }
+      catch (error) {
+        const friendly = friendlyError(error);
+        if (/timeout|超时|disconnect|removed|could not read|could not write|cannot read|cannot write|HID device/i.test(friendly.message)) {
+          await this.closeConnection();
+          this.onDisconnect?.(friendly.message);
+        }
+        throw friendly;
       }
-      throw friendly;
+    });
+  }
+
+  private async withBackup<T>(write: (path: string) => Promise<T>, profile: ProfileFile): Promise<T> {
+    if (!this.backup) throw new Error('无法保存自动备份');
+    const path = await this.backup(profile);
+    try { return await write(path); }
+    catch (error) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}。操作前备份：${path}`);
     }
   }
 
@@ -198,15 +233,41 @@ export class HidService {
   getLighting() { return this.run(() => this.via().getLighting()); }
   setLighting(patch: Partial<LightingState>) { return this.run(() => this.via().setLighting(patch)); }
   getMacros() { return this.run(() => this.via().getMacros()); }
-  setMacros(macros: string[]): Promise<MacroState> { return this.run(() => this.via().setMacros(macros)); }
+  setMacros(macros: string[], sessionId: number): Promise<MacroState> {
+    return this.run(async () => {
+      const via = this.via();
+      const current = await via.readSnapshot(this.connection.layerCount!, true);
+      return this.withBackup(() => via.setMacros(macros), makeProfile(current, this.connection));
+    }, sessionId);
+  }
   getStatus(): Promise<KeyboardStatus | null> { return this.run(() => this.via().getStatus()); }
   getMatrixState(): Promise<number[]> { return this.run(() => this.via().getMatrixState()); }
   readSnapshot(layerCount: number): Promise<KeyboardSnapshot> { return this.run(() => this.via().readSnapshot(layerCount)); }
-  async restoreSnapshot(snapshot: KeyboardSnapshot) { return this.run(() => this.via().restoreSnapshot(snapshot)); }
-  async resetEeprom() { return this.run(() => this.via().resetEeprom()); }
+  restoreProfile(input: ProfileFile, sessionId: number): Promise<string> {
+    return this.run(async () => {
+      const via = this.via();
+      const profile = validateProfile(input, this.connection);
+      const current = await via.readSnapshot(this.connection.layerCount!, Boolean(profile.macros));
+      const next = profileToSnapshot(profile, current);
+      return this.withBackup(async (path) => {
+        await via.restoreSnapshot(next, current);
+        return path;
+      }, makeProfile(current, this.connection));
+    }, sessionId);
+  }
+
+  resetEeprom(sessionId: number) {
+    return this.run(async () => {
+      if (!this.connection.resetSupported) throw new Error('当前固件未声明支持 VIA 重置');
+      const via = this.via();
+      const current = await via.readSnapshot(this.connection.layerCount!);
+      await this.withBackup(() => via.resetEeprom(), makeProfile(current, this.connection));
+      await this.closeConnection();
+    }, sessionId);
+  }
   getAgentCapabilities(): Promise<AgentCapabilities | null> {
     if (!this.connection.connected) return Promise.resolve(null);
-    return this.via().getAgentCapabilities().catch(() => null);
+    return this.run(() => this.via().getAgentCapabilities()).catch(() => null);
   }
   setAgentState(state: AgentState) { return this.run(() => this.via().setAgentState(state)); }
   async getCapsBrightness(): Promise<number | null> {

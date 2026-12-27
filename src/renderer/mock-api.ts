@@ -2,7 +2,7 @@ import type { AgentIntegrationId, AgentRuntimeStatus, AgentSettings, AgentState,
 import { createDefaultKeymaps } from '../shared/default-keymap';
 import { KICK75 } from '../shared/constants';
 import { AGENT_INTEGRATION_IDS, AGENT_INTEGRATION_LABELS, AGENT_INTEGRATION_NOTES } from '../shared/agent';
-import { validateSnapshot } from '../shared/profile';
+import { profileToSnapshot, validateProfile } from '../shared/profile';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
 
@@ -20,6 +20,7 @@ export class MockKeyboardApi implements KeyboardApi {
     vendorId: KICK75.vendorId, productId: KICK75.productId, usagePage: KICK75.usagePage, usage: KICK75.usage,
   };
   private connection: ConnectionInfo = { connected: false };
+  private encoders = Array.from({ length: 8 }, () => ({ clockwise: 0xa9, counterclockwise: 0xaa }));
   private keymaps = createDefaultKeymaps();
   private lighting: LightingState = { brightness: 180, effect: 1, speed: 110, hue: 145, saturation: 220 };
   private macroState: MacroState = { count: 16, bufferSize: 1024, macros: Array.from({ length: 16 }, () => '') };
@@ -33,7 +34,7 @@ export class MockKeyboardApi implements KeyboardApi {
   async listDevices() { await pause(); return [this.device]; }
   async connect() {
     await pause();
-    this.connection = { connected: true, device: this.device, protocolVersion: 12, layerCount: 8, encodersSupported: true, firmwareExtension: true };
+    this.connection = { connected: true, sessionId: 1, resetSupported: true, device: this.device, protocolVersion: 12, layerCount: 8, encodersSupported: true, firmwareExtension: true };
     return this.connection;
   }
   async disconnect() { await pause(); this.connection = { connected: false }; }
@@ -44,11 +45,12 @@ export class MockKeyboardApi implements KeyboardApi {
   }
   async getEncoders(layer: number) {
     await pause();
-    const volumeDown = 0x00aa;
-    const volumeUp = 0x00a9;
-    return [{ clockwise: volumeUp, counterclockwise: volumeDown }].slice(0, layer >= 0 ? 1 : 0);
+    return [{ ...this.encoders[layer] }];
   }
-  async setEncoder() { await pause(); }
+  async setEncoder(layer: number, _id: number, clockwise: boolean, code: number) {
+    await pause();
+    this.encoders[layer][clockwise ? 'clockwise' : 'counterclockwise'] = code;
+  }
   async getLighting() { await pause(); return { ...this.lighting }; }
   async setLighting(patch: Partial<LightingState>) { await pause(); this.lighting = { ...this.lighting, ...patch }; return { ...this.lighting }; }
   async getMacros() { await pause(); return { ...this.macroState, macros: [...this.macroState.macros] }; }
@@ -61,20 +63,23 @@ export class MockKeyboardApi implements KeyboardApi {
   async readSnapshot(layerCount: number): Promise<KeyboardSnapshot> {
     const encoders = [];
     for (let layer = 0; layer < layerCount; layer++) encoders.push(...await this.getEncoders(layer));
-    return { keymaps: this.keymaps.slice(0, layerCount), encoders, lighting: await this.getLighting(), macros: await this.getMacros() };
+    return { capsBrightness: this.capsBrightness, keymaps: structuredClone(this.keymaps.slice(0, layerCount)), encoders, lighting: await this.getLighting(), macros: await this.getMacros() };
   }
-  async restoreSnapshot(snapshot: KeyboardSnapshot) {
-    validateSnapshot(snapshot);
-    this.keymaps = snapshot.keymaps.map((layer) => layer.map((row) => [...row]));
+  async restoreProfile(profile: ProfileFile) {
+    const snapshot = profileToSnapshot(validateProfile(profile, this.connection), await this.readSnapshot(8));
+    this.keymaps.splice(0, snapshot.keymaps.length, ...structuredClone(snapshot.keymaps));
+    this.encoders.splice(0, snapshot.encoders.length, ...structuredClone(snapshot.encoders));
+    this.capsBrightness = snapshot.capsBrightness ?? this.capsBrightness;
     this.lighting = { ...snapshot.lighting };
     this.macroState = { ...snapshot.macros, macros: [...snapshot.macros.macros] };
     await pause();
+    return '演示模式（内存）';
   }
   async saveProfile(profile: ProfileFile) { this.profile = profile; await pause(); return '浏览器演示：配置已保存在内存中'; }
   async loadProfile() { await pause(); return this.profile; }
-  async backupProfile(profile: ProfileFile) { this.profile = profile; await pause(); return '浏览器演示：已创建内存备份'; }
   async resetEeprom() {
     this.keymaps = createDefaultKeymaps();
+    this.encoders = Array.from({ length: 8 }, () => ({ clockwise: 0xa9, counterclockwise: 0xaa }));
     this.macroState.macros = Array.from({ length: 16 }, () => '');
     await pause();
   }

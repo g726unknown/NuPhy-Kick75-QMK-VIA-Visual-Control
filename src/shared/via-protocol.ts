@@ -70,7 +70,7 @@ export class ViaProtocol {
     report.set(data, 2);
     await this.transport.write(report);
     const response = await this.transport.read(timeoutMs);
-    if (response.length < 6) throw new Error('键盘返回了过短的 HID 数据');
+    if (response.length < 32) throw new Error('键盘返回了过短的 HID 数据');
     if (response[0] === 0xff) throw new UnsupportedCommandError(command);
     if (response[0] !== command || !data.every((byte, index) => response[index + 1] === byte)) {
       throw new Error('键盘响应与发送的指令不匹配，请重新连接后再试');
@@ -105,19 +105,28 @@ export class ViaProtocol {
 
   async setKey(layer: number, row: number, col: number, keycode: number): Promise<number> {
     assertKeycode(keycode);
-    const res = await this.command(VIA_COMMAND.SET_KEYCODE, [layer, row, col, ...from16(keycode)]);
-    return to16(res[4], res[5]);
+    await this.command(VIA_COMMAND.SET_KEYCODE, [layer, row, col, ...from16(keycode)]);
+    const res = await this.command(VIA_COMMAND.GET_KEYCODE, [layer, row, col]);
+    if (to16(res[4], res[5]) !== keycode) throw new Error(`层 ${layer} 键位 ${row},${col} 读回结果不一致`);
+    return keycode;
   }
 
-  async setKeymap(layer: number, keymap: number[][]): Promise<void> {
+  async setKeymap(layer: number, keymap: number[][], previous?: number[][]): Promise<void> {
     const bytes = keymap.flat(2).flatMap((keycode) => {
       assertKeycode(keycode);
       return from16(keycode);
     });
+    const before = previous?.flat().flatMap(from16);
     const layerSize = KICK75.matrix.rows * KICK75.matrix.cols * 2;
     for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {
       const chunk = bytes.slice(offset, offset + MAX_CHUNK);
+      if (before && chunk.every((byte, i) => before[offset + i] === byte)) continue;
       await this.command(VIA_COMMAND.KEYMAP_SET_BUFFER, [...from16(layer * layerSize + offset), chunk.length, ...chunk]);
+    }
+    const confirmed = await this.getKeymap(layer);
+    for (const [row, line] of keymap.entries()) {
+      const col = line.findIndex((code, index) => code !== confirmed[row][index]);
+      if (col >= 0) throw new Error(`层 ${layer} 键位 ${row},${col} 读回结果不一致，已停止恢复`);
     }
   }
 
@@ -212,32 +221,54 @@ export class ViaProtocol {
     return { count, bufferSize, bytes };
   }
 
-  async getMacros(): Promise<MacroState> {
+  async getMacros(allowInterrupted = false): Promise<MacroState> {
     const { count, bufferSize, bytes } = await this.getMacroBytes();
-    return { count, bufferSize, macros: decodeMacroBuffer(bytes, count) };
+    if (bufferSize && bytes[bufferSize - 1] !== 0) {
+      if (allowInterrupted) return { count, bufferSize, macros: [], interrupted: true };
+      throw new Error('上次宏写入未完成，宏已停用。请在配置页导入包含宏的备份。');
+    }
+    try {
+      return { count, bufferSize, macros: decodeMacroBuffer(bytes, count) };
+    } catch (error) {
+      // A legacy invalid macro (e.g. KC_NO) must not prevent restoring a
+      // known good backup. Never export undecodable slots as empty macros.
+      if (allowInterrupted) return { count, bufferSize, macros: [], interrupted: true };
+      throw error;
+    }
   }
 
   async setMacros(macros: string[]): Promise<MacroState> {
-    const { count, bufferSize } = await this.getMacroBytes();
+    const { count, bufferSize, bytes } = await this.getMacroBytes();
     if (bufferSize < 1 || count < 1) throw new Error('当前固件未启用宏');
     if (macros.length !== count) throw new Error(`宏槽位数量不匹配：固件有 ${count} 个，待写入 ${macros.length} 个`);
     const data = encodeMacros(macros);
     if (data.length > bufferSize) throw new Error(`宏共占用 ${data.length} 字节，超过键盘的 ${bufferSize} 字节容量`);
-    await this.command(VIA_COMMAND.MACRO_RESET);
-    const finalOffset = bufferSize - 1;
-    try {
-      await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...from16(finalOffset), 1, 0xff]);
-      for (let offset = 0; offset < data.length; offset += MAX_CHUNK) {
-        const chunk = data.slice(offset, offset + MAX_CHUNK);
-        await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...from16(offset), chunk.length, ...chunk]);
-      }
-    } finally {
-      await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...from16(finalOffset), 1, 0]);
+    // QMK refuses to execute macros while the last byte is nonzero. Never
+    // reset the buffer or clear that byte on failure, even at full capacity.
+    const last = bufferSize - 1;
+    const expected = Array<number>(bufferSize).fill(0);
+    data.forEach((byte, index) => { expected[index] = byte; });
+    const marker = [...from16(last), 1];
+    if (expected.every((byte, index) => bytes[index] === byte)) {
+      return { count, bufferSize, macros: decodeMacroBuffer(expected, count) };
     }
-    const confirmed = await this.getMacros();
-    const expected = decodeMacroBuffer(data, count);
-    if (JSON.stringify(confirmed.macros) !== JSON.stringify(expected)) throw new Error('宏读回结果不一致，请从备份恢复后重试');
-    return confirmed;
+    await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...marker, 0xff]);
+    if ((await this.command(VIA_COMMAND.MACRO_GET_BUFFER, marker))[4] !== 0xff) {
+      throw new Error('键盘未确认宏写入保护，已停止');
+    }
+    for (let offset = 0; offset < last; offset += MAX_CHUNK) {
+      const chunk = expected.slice(offset, Math.min(offset + MAX_CHUNK, last));
+      if (chunk.every((byte, index) => bytes[offset + index] === byte)) continue;
+      await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...from16(offset), chunk.length, ...chunk]);
+    }
+    const staged = await this.getMacroBytes();
+    if (staged.count !== count || staged.bufferSize !== bufferSize || staged.bytes[last] !== 0xff ||
+        expected.some((byte, index) => index !== last && staged.bytes[index] !== byte)) {
+      throw new Error('宏读回结果不一致，宏已停用，请从备份恢复');
+    }
+    await this.command(VIA_COMMAND.MACRO_SET_BUFFER, [...marker, 0]);
+    if ((await this.command(VIA_COMMAND.MACRO_GET_BUFFER, marker))[4] !== 0) throw new Error('宏提交失败，请从备份恢复');
+    return { count, bufferSize, macros: decodeMacroBuffer(expected, count) };
   }
 
   async getMatrixState(): Promise<number[]> {
@@ -275,9 +306,11 @@ export class ViaProtocol {
       const res = await this.command(VIA_COMMAND.CUSTOM_GET_VALUE, [EXTENSION_CHANNEL, EXTENSION_CAPS_LIGHT_COMMAND], 750);
       if (res[3] !== 1) return null;
       const value = res[4];
-      return value >= 1 && value <= 255 ? value : null;
-    } catch {
-      return null;
+      if (value < 1) throw new Error('Caps 亮度读数无效');
+      return value;
+    } catch (error) {
+      if (error instanceof UnsupportedCommandError) return null;
+      throw error;
     }
   }
 
@@ -306,6 +339,7 @@ export class ViaProtocol {
         systemMode: res[9] === 0xa1 ? 'windows' : res[9] === 0xa2 ? 'mac' : 'unknown',
         sleepEnabled: Boolean(res[12]),
         statusValid: Boolean(flags & 0x01),
+        resetSupported: Boolean(flags & 0x20),
         sequence: res[13] | (res[14] << 8),
         uptimeMs: (res[15] | (res[16] << 8) | (res[17] << 16) | (res[18] << 24)) >>> 0,
         updatedAt: Date.now(),
@@ -315,7 +349,8 @@ export class ViaProtocol {
         const res = await this.command(VIA_COMMAND.CUSTOM_GET_VALUE, [EXTENSION_CHANNEL, EXTENSION_STATUS_V1_COMMAND], 500);
         if (res[3] !== 1) return null;
         return {
-          battery: Math.min(100, res[4]),
+          battery: res[4] <= 100 ? res[4] : 0,
+          batteryKnown: res[4] <= 100,
           charging: Boolean(res[5] & 1),
           chargeRaw: res[5],
           linkMode: res[6],
@@ -330,28 +365,44 @@ export class ViaProtocol {
     }
   }
 
-  async readSnapshot(layerCount: number): Promise<KeyboardSnapshot> {
+  async readSnapshot(layerCount: number, allowInterrupted = false): Promise<KeyboardSnapshot> {
     const keymaps = [];
     const encoders = [];
     for (let layer = 0; layer < layerCount; layer++) {
       keymaps.push(await this.getKeymap(layer));
       encoders.push(...await this.getEncoders(layer));
     }
-    const [lighting, macros] = await Promise.all([this.getLighting(), this.getMacros()]);
-    return { keymaps, encoders, lighting, macros };
+    const lighting = await this.getLighting();
+    const macros = await this.getMacros(allowInterrupted);
+    const capsBrightness = await this.getCapsBrightness();
+    return { keymaps, encoders, lighting, macros, capsBrightness: capsBrightness ?? undefined };
   }
 
-  async restoreSnapshot(snapshot: KeyboardSnapshot): Promise<void> {
-    for (let layer = 0; layer < snapshot.keymaps.length; layer++) {
-      await this.setKeymap(layer, snapshot.keymaps[layer]);
+  async restoreSnapshot(snapshot: KeyboardSnapshot, current: KeyboardSnapshot): Promise<void> {
+    for (const [layer, keymap] of snapshot.keymaps.entries()) {
+      const before = current.keymaps[layer];
+      if (keymap.some((line, row) => line.some((code, col) => code !== before[row][col]))) {
+        await this.setKeymap(layer, keymap, before);
+      }
       const encoder = snapshot.encoders[layer];
-      if (encoder) {
-        await this.setEncoder(layer, 0, false, encoder.counterclockwise);
-        await this.setEncoder(layer, 0, true, encoder.clockwise);
+      const old = current.encoders[layer];
+      if (encoder && old) {
+        if (encoder.counterclockwise !== old.counterclockwise) await this.setEncoder(layer, 0, false, encoder.counterclockwise);
+        if (encoder.clockwise !== old.clockwise) await this.setEncoder(layer, 0, true, encoder.clockwise);
       }
     }
-    await this.setMacros(snapshot.macros.macros);
-    await this.setLighting(snapshot.lighting);
+    if (!snapshot.macros.interrupted && (current.macros.interrupted ||
+        JSON.stringify(snapshot.macros.macros) !== JSON.stringify(current.macros.macros))) {
+      await this.setMacros(snapshot.macros.macros);
+    }
+    const patch: Partial<LightingState> = {};
+    for (const key of Object.keys(current.lighting) as (keyof LightingState)[]) {
+      if (snapshot.lighting[key] !== current.lighting[key]) patch[key] = snapshot.lighting[key];
+    }
+    if (Object.keys(patch).length) await this.setLighting(patch);
+    if (snapshot.capsBrightness !== undefined && snapshot.capsBrightness !== current.capsBrightness) {
+      await this.setCapsBrightness(snapshot.capsBrightness);
+    }
   }
 
   async resetEeprom(): Promise<void> {

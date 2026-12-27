@@ -46,7 +46,7 @@ export default function KeymapPage(props: Props) {
   const selectKey = (key: KeyPosition) => setSelection({ key, direction: undefined });
 
   const assign = async (code: number) => {
-    if (!selection || !connected || busy) return;
+    if (!selection || !connected || !keymap || busy) return;
     if (selection.direction && selection.key.encoderId !== undefined) {
       if (!encoderEditable) { props.onError('当前键盘固件未开放 VIA 动态旋钮映射，只能修改旋钮按下键'); return; }
       await props.onSetEncoder(layer, selection.key.encoderId, selection.direction === 'clockwise', code);
@@ -67,6 +67,7 @@ export default function KeymapPage(props: Props) {
         <button className="icon-button" onClick={() => void props.onReload()} disabled={!connected || busy} title="重新读取当前层"><RotateCcw size={17} /></button>
       </header>
       {!connected && <div className="notice">当前显示的是示例键位。连接键盘后才能写入修改。</div>}
+      {connected && !keymap && !busy && <div className="notice error">键位读取失败，请重新读取当前层。</div>}
       <div className="layer-bar" role="tablist" aria-label="键位层">
         {Array.from({ length: layerCount }, (_, index) => (
           <button key={index} role="tab" aria-selected={layer === index} className={layer === index ? 'active' : ''} onClick={() => void props.onLayer(index)} disabled={busy}>
@@ -103,7 +104,7 @@ export default function KeymapPage(props: Props) {
         </div>
         <div className="keycode-grid">
           {filtered.map((keycode) => (
-            <button key={`${keycode.name}-${keycode.code}`} disabled={!selection || !connected || busy} onClick={() => void assign(keycode.code)} title={keycode.description ?? keycode.name}>
+            <button key={`${keycode.name}-${keycode.code}`} disabled={!selection || !connected || !keymap || busy} onClick={() => void assign(keycode.code)} title={keycode.description ?? keycode.name}>
               <span>{keycode.label}</span><small>{keycode.name}</small>
             </button>
           ))}
@@ -112,7 +113,7 @@ export default function KeymapPage(props: Props) {
         <form className="any-keycode" onSubmit={(event) => { event.preventDefault(); void submitAny(); }}>
           <label htmlFor="any-keycode">高级键码</label>
           <input id="any-keycode" value={anyValue} onChange={(event) => setAnyValue(event.target.value)} placeholder="KC_A、MO(1)、M0 或 0x5F12" />
-          <button className="button secondary" disabled={!selection || !connected || busy || !anyValue.trim()}>分配</button>
+          <button className="button secondary" disabled={!selection || !connected || !keymap || busy || !anyValue.trim()}>分配</button>
         </form>
       </div>
     </section>

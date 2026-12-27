@@ -4,7 +4,6 @@ import KeyboardView from '../components/KeyboardView';
 import type { ConnectionInfo, KeyboardApi, KeyboardStatus } from '../../shared/types';
 import { LINK_MODES, WIRELESS_STATES } from '../../shared/constants';
 import { createDefaultKeymaps } from '../../shared/default-keymap';
-import { makeProfile } from '../../shared/profile';
 
 interface Props {
   api: KeyboardApi;
@@ -13,18 +12,19 @@ interface Props {
   onStatus: (status: KeyboardStatus | null) => void;
   onToast: (type: 'success' | 'error' | 'info', message: string) => void;
   protocolVersion: number;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
 }
 
-export default function DevicePage({ api, connection, status, onStatus, onToast, protocolVersion }: Props) {
+export default function DevicePage({ api, connection, status, onStatus, onToast, protocolVersion, busy, setBusy }: Props) {
   const [testing, setTesting] = useState(false);
   const [pressed, setPressed] = useState<Set<string>>(new Set());
   const [testError, setTestError] = useState('');
   const [resetText, setResetText] = useState('');
-  const [busy, setBusy] = useState(false);
   const [lastKey, setLastKey] = useState('尚未输入');
 
   useEffect(() => {
-    if (!testing || !connection.connected) return;
+    if (!testing || !connection.connected || busy) return;
     let active = true;
     const timer = window.setInterval(() => {
       void api.getMatrixState().then((rows) => {
@@ -41,7 +41,7 @@ export default function DevicePage({ api, connection, status, onStatus, onToast,
       });
     }, 120);
     return () => { active = false; window.clearInterval(timer); };
-  }, [api, connection.connected, testing]);
+  }, [api, connection.connected, testing, busy]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => setLastKey(`${event.code} · ${event.key}${event.ctrlKey ? ' · Ctrl' : ''}${event.shiftKey ? ' · Shift' : ''}${event.altKey ? ' · Alt' : ''}`);
@@ -55,15 +55,13 @@ export default function DevicePage({ api, connection, status, onStatus, onToast,
   };
 
   const reset = async () => {
-    if (resetText !== 'RESET' || !connection.layerCount) return;
+    if (resetText !== 'RESET' || !connection.resetSupported || !connection.sessionId) return;
     setBusy(true);
     try {
-      const snapshot = await api.readSnapshot(connection.layerCount);
-      const backupPath = await api.backupProfile(makeProfile(snapshot, connection));
-      if (!window.confirm(`当前配置已备份到：\n${backupPath}\n\nEEPROM 重置将清除键位、旋钮、宏和灯光设置。确定继续吗？`)) return;
-      await api.resetEeprom();
+      if (!window.confirm('将先自动备份，再重置键位、旋钮和宏。确定继续吗？')) return;
+      await api.resetEeprom(connection.sessionId);
       setResetText('');
-      onToast('success', 'EEPROM 已重置，请重新连接键盘');
+      onToast('success', 'VIA 配置已重置，请重新连接键盘');
     } catch (error) { onToast('error', error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   };
@@ -78,7 +76,7 @@ export default function DevicePage({ api, connection, status, onStatus, onToast,
 
   return (
     <section className="page">
-      <header className="page-header"><div><h1>设备与测试</h1><p>查看连接信息、读取矩阵状态，或执行带备份的 EEPROM 重置。</p></div></header>
+      <header className="page-header"><div><h1>设备与测试</h1><p>查看连接信息、读取矩阵状态，或在固件支持时重置 VIA 配置。</p></div></header>
       {needsFirmwareForBattery && (
         <div className="notice">
           <strong>想读取电量/充电状态，必须刷入扩展固件：</strong>原厂固件不返回电量、充电和链路数据。请按项目 <code>firmware/README.md</code> 编译并刷入状态扩展固件后重新连接；键位、灯光和宏功能不需要刷固件。
@@ -100,10 +98,10 @@ export default function DevicePage({ api, connection, status, onStatus, onToast,
         <KeyboardView keymap={createDefaultKeymaps()[0]} pressedKeys={pressed} protocolVersion={protocolVersion} onSelect={() => undefined} />
       </div>
       <div className="panel input-test"><Cable size={18} /><div><strong>操作系统输入测试</strong><span>在软件获得焦点时按任意键：<code>{lastKey}</code></span></div></div>
-      <div className="panel danger-panel">
+      {connection.resetSupported ? <div className="panel danger-panel">
         <ShieldAlert size={23} />
-        <div className="danger-content"><h2>重置 EEPROM</h2><p>此操作会清除键盘内的配置。软件会先读取并备份当前状态，但刷写扩展固件或硬件异常仍可能需要重新配置。</p><label>输入 <strong>RESET</strong> 以解锁<input value={resetText} onChange={(event) => setResetText(event.target.value)} placeholder="RESET" disabled={!connection.connected || busy} /></label><button className="button danger" disabled={!connection.connected || busy || resetText !== 'RESET'} onClick={() => void reset()}>{busy ? '正在备份…' : '备份并重置 EEPROM'}</button></div>
-      </div>
+        <div className="danger-content"><h2>重置 VIA 配置</h2><p>此操作会重置键位、旋钮和宏，保留灯光。软件会先读取并备份当前状态，但刷写扩展固件或硬件异常仍可能需要重新配置。</p><label>输入 <strong>RESET</strong> 以解锁<input value={resetText} onChange={(event) => setResetText(event.target.value)} placeholder="RESET" disabled={!connection.connected || busy} /></label><button className="button danger" disabled={!connection.connected || busy || resetText !== 'RESET'} onClick={() => void reset()}>{busy ? '正在备份…' : '备份并重置 VIA 配置'}</button></div>
+      </div> : connection.connected && <div className="notice">当前固件未声明支持 VIA 配置重置。</div>}
       <details className="panel troubleshooting"><summary>Linux 连接权限与故障排查</summary><p>安装 packaging/linux/99-kick75.rules 后重新插拔键盘。若 Windows 无法打开设备，请关闭 VIA、NuPhyIO、SignalRGB 等可能占用 Raw HID 的程序。</p><code>{'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="19f5", ATTRS{idProduct}=="32d5", TAG+="uaccess"'}</code></details>
     </section>
   );

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Kick75 Control status, lighting and RF recovery patch. Never builds or flashes."""
+"""Apply the Kick75 Control debounce, status, lighting and RF recovery patch. Never builds or flashes."""
 from __future__ import annotations
 import argparse
 import difflib
@@ -12,6 +12,7 @@ NEW_RULES = "SRC += side.c rf.c sleep.c rf_driver.c kick75_via_status.c kick75_a
 # Whole functions are replaced below. Anchors alone cannot detect local
 # edits inside them. Check the inputs from NuPhy f1856912 (LF).
 BASE_FILES = {
+    "keyboard.json": "643fa60de52cd59ef44ae562f83dd41252a5e6aa7c6c18234e786714e456e0da",
     "rules.mk": "d75665320eb3a1016243e023d85aafbd3c11147b3c03c2a424e16aa67dad02d0",
     "ansi.c": "252af3fec920691b804f2d3f80dbc7b53b923830af01ade13913c6614a5fb79b",
     "sleep.c": "c0092e63ae0004a0af1269b1980df382a2b2c5ab242669e00ed3a361afda6791",
@@ -208,6 +209,12 @@ def main() -> None:
         if backup.exists() and backup.read_bytes() != path.read_bytes():
             raise SystemExit(f"Conflicting backup: {backup}")
 
+    keyboard_path = target / "keyboard.json"
+    # Report the first edge immediately, then filter chatter on that key only.
+    keyboard = replace_once(keyboard_path.read_text(), '    "debounce": 0,', '''    "debounce": 5,
+    "build": {
+        "debounce_type": "sym_eager_pk"
+    },''', "keyboard.json debounce")
     rules_path = target / "rules.mk"
     rf_path = target / "rf.c"
     side_path = target / "side.c"
@@ -225,6 +232,7 @@ def main() -> None:
     side = replace_once(side, OLD_SIDE_COMMIT, NEW_SIDE_COMMIT, "side.c side LED render hook")
 
     changes: dict[Path, str] = {
+        keyboard_path: keyboard,
         rules_path: rules,
         rf_path: rf,
         target / "rf_driver.c": rename_rf_reports((target / "rf_driver.c").read_text()),

@@ -57,7 +57,9 @@ export class AgentController extends EventEmitter {
   private lastUsbSentState: AgentState | null = null;
   private usbLinkMode?: number;
   private lastLinkModePoll = 0;
-  private lastWirelessScan = 0;
+  private nextWirelessScan = 0;
+  private scanInterval = WIRELESS_SCAN_MS;
+  private scanKind?: WirelessTarget['transport'];
   private wirelessTarget?: WirelessTarget;
   private wirelessAttemptPath?: string;
   private wirelessCodeState: AgentState = 'idle';
@@ -67,7 +69,7 @@ export class AgentController extends EventEmitter {
   private lastWirelessSymbolSend = 0;
   private wirelessRetryAfter = 0;
   private capsLockState = false;
-  private capsPollInFlight = false;
+  private capsPoll?: Promise<void>;
   private lastCapsPoll = 0;
   private lastError?: string;
   private autoConnectSuppressed = false;
@@ -83,12 +85,6 @@ export class AgentController extends EventEmitter {
     this.started = true;
     this.settings = await loadAgentSettings();
     await this.refreshIntegrations();
-    try {
-      this.capsLockState = await readCapsLockState();
-    } catch {
-      this.capsLockState = false;
-    }
-    this.lastCapsPoll = Date.now();
     await this.monitor.start();
     this.monitor.on('change', () => { void this.tick(); });
     await this.tick();
@@ -104,7 +100,7 @@ export class AgentController extends EventEmitter {
     this.timer = undefined;
     this.monitor.stop();
     await this.sendIdleBestEffort();
-    this.wireless.close();
+    await this.wireless.close();
   }
 
   getStatus(): AgentRuntimeStatus {
@@ -190,8 +186,10 @@ export class AgentController extends EventEmitter {
     this.lastWirelessSymbolSend = 0;
   }
 
-  private stopWireless(): void {
-    this.wireless.close();
+  private async stopWireless(): Promise<void> {
+    this.nextWirelessScan = 0;
+    this.scanInterval = WIRELESS_SCAN_MS;
+    await this.wireless.close();
     this.wirelessTarget = undefined;
     this.wirelessAttemptPath = undefined;
     this.wirelessLastSymbol = null;
@@ -303,14 +301,14 @@ export class AgentController extends EventEmitter {
     }
   }
 
-  private refreshCapsState(now: number): void {
-    if (this.capsPollInFlight || now - this.lastCapsPoll < 500) return;
+  private refreshCapsState(now: number): Promise<void> | undefined {
+    if (this.capsPoll || now - this.lastCapsPoll < 500) return this.capsPoll;
     this.lastCapsPoll = now;
-    this.capsPollInFlight = true;
-    void readCapsLockState()
+    this.capsPoll = readCapsLockState()
       .then((value) => { this.capsLockState = value; })
       .catch(() => undefined)
-      .finally(() => { this.capsPollInFlight = false; });
+      .finally(() => { this.capsPoll = undefined; });
+    return this.capsPoll;
   }
 
   private async tick(): Promise<void> {
@@ -318,10 +316,9 @@ export class AgentController extends EventEmitter {
     this.ticking = true;
     try {
       const now = Date.now();
-      this.refreshCapsState(now);
 
       if (!this.settings.enabled || this.autoConnectSuppressed) {
-        this.stopWireless();
+        await this.stopWireless();
         this.lastError = undefined;
         this.emitStatus();
         return;
@@ -338,6 +335,7 @@ export class AgentController extends EventEmitter {
 
       await this.refreshLinkMode(now);
 
+      if (this.stopping || !this.settings.enabled || this.autoConnectSuppressed) return;
       const connection = this.hid.getConnection();
       const usb = this.hid.isConnected();
       const linkMode = this.usbLinkMode;
@@ -346,7 +344,7 @@ export class AgentController extends EventEmitter {
       const useUsbTransport = usb && wirelessModeKind === undefined;
 
       if (useUsbTransport) {
-        this.stopWireless();
+        await this.stopWireless();
         this.lastError = undefined;
         if (!connection.agentLightSupported) {
           this.emitStatus();
@@ -382,26 +380,33 @@ export class AgentController extends EventEmitter {
       }
 
       const desiredKind = wirelessModeKind;
-      if (!this.wirelessTarget || now - this.lastWirelessScan >= WIRELESS_SCAN_MS ||
-          (desiredKind && this.wirelessTarget.transport !== desiredKind)) {
-        this.lastWirelessScan = now;
+      if (now >= this.nextWirelessScan || desiredKind !== this.scanKind) {
+        this.scanKind = desiredKind;
+        this.wirelessTarget = undefined;
         try {
-          const targets = this.wireless.listTargets();
-          this.wirelessTarget = desiredKind ? targets.find((target) => target.transport === desiredKind) : targets[0];
+          const targets = (await this.wireless.listTargets()).filter((t) => !desiredKind || t.transport === desiredKind);
+          if (this.stopping || !this.settings.enabled || this.autoConnectSuppressed) return;
+          if (targets.length === 1) {
+            this.wirelessTarget = targets[0];
+            this.lastError = undefined;
+          } else {
+            this.lastError = targets.length > 1 ? '检测到多个无线目标，已暂停发送。请断开其他接收器或键盘。'
+              : desiredKind ? '未找到当前模式的 Kick75 无线接口' : undefined;
+          }
         } catch (error) {
-          this.wirelessTarget = undefined;
           this.lastError = errorMessage(error);
         }
+        if (this.wirelessTarget) this.scanInterval = WIRELESS_SCAN_MS;
+        this.nextWirelessScan = now + this.scanInterval;
         if (!this.wirelessTarget) {
-          this.wireless.close();
+          this.scanInterval = Math.min(8000, this.scanInterval * 2);
+          await this.wireless.close();
           this.wirelessAttemptPath = undefined;
           this.resetWirelessSend();
         }
       }
 
       if (!this.wirelessTarget) {
-        if (desiredKind === '2.4g') this.lastError = '未找到 2.4G 接收器的键盘 HID 接口';
-        else if (desiredKind === 'bluetooth') this.lastError = '未找到 Kick75 蓝牙 HID 键盘接口';
         this.emitStatus();
         return;
       }
@@ -431,8 +436,17 @@ export class AgentController extends EventEmitter {
       const due = mustStart || now - this.lastWirelessSymbolSend >= WIRELESS_AGENT_SYMBOL_INTERVAL_MS;
       if (due && now >= this.wirelessRetryAfter) {
         try {
+          const refresh = this.refreshCapsState(now);
+          // Use the real Caps bit on the first symbol. Later polls can run in
+          // the background without stretching the three-symbol timing.
+          if (mustStart) await refresh;
+          if (this.stopping || !this.settings.enabled || this.autoConnectSuppressed) return;
           const symbol = this.wirelessTriplet[this.wirelessSymbolIndex % 3];
           await this.wireless.writeLedByte(encodeWirelessLedByte(symbol, this.capsLockState), this.wirelessTarget);
+          if (this.stopping || !this.settings.enabled || this.autoConnectSuppressed) {
+            await this.stopWireless();
+            return;
+          }
           this.wirelessLastSymbol = symbol;
           this.wirelessSymbolIndex = (this.wirelessSymbolIndex + 1) % 3;
           this.lastWirelessSymbolSend = now;
@@ -445,7 +459,7 @@ export class AgentController extends EventEmitter {
           this.wirelessCodeState = 'idle';
           this.wirelessSymbolIndex = 0;
           this.wirelessAttemptPath = undefined;
-          this.wireless.close();
+          await this.wireless.close();
         }
       }
 

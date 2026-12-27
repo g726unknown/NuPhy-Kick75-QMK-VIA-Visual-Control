@@ -4,6 +4,15 @@
 
 An offline desktop configurator for the **NuPhy Kick75 QMK/VIA edition** on Linux and Windows. Beyond VIA's keymaps, lighting and macros, the [`firmware/`](firmware/README.md) extension adds battery status, a Caps-key indicator, knob direction mapping and local AI Agent lighting.
 
+## Development build · Per-key debounce and profile recovery
+
+These changes are on `main`. **The v0.6.12 downloads do not include them.**
+
+- **Desktop app** — The app backs up your settings before writing macros or restoring a profile, then reads back the changes. Reconnecting cancels queued writes from the previous connection. See [profile recovery](#profile-recovery-on-main).
+- **ANSI extension firmware** — Each key reports its first press or release immediately and filters chatter for 5 ms independently. Out-of-range battery readings appear as unknown. Battery and charging data expire after 2 seconds without a status packet for the current mode. [Build from the current source](firmware/README.md#应用补丁) and [flash separately](firmware/README.md#刷写与回退).
+
+**USB hardware test, 2026-12-28.** The full 128 KB flash readback passed. Flashing reset keymaps, RGB lighting and macros. After restoration, all eight layers of keymaps and knob mappings, lighting, Caps brightness and 16 macro slots matched the backup. All 42 battery queries returned valid readings while charging over USB. Rapid typing, extended 2.4 GHz gaming and Bluetooth switching still need hardware testing. [Test record](docs/HARDWARE_TESTING.md#2026-12-28-开发版刷写与校验)
+
 ## v0.6.12 · Improved 2.4 GHz wireless stability
 
 The optional firmware fixes several issues in the stock firmware that can affect gaming and recovery from a lost connection.
@@ -16,7 +25,7 @@ The optional firmware fixes several issues in the stock firmware that can affect
 
 [ANSI firmware (.bin)](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) · [Matching source archive](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) · [Checksums](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) · [Backup, flashing and rollback (Chinese)](firmware/README.md#刷写与回退)
 
-The firmware passed simulated wireless fault tests and a byte-for-byte readback after flashing a real keyboard. We restored and verified the VIA profile over USB. Extended gaming sessions on 2.4 GHz still need hardware testing. See the [test record](docs/HARDWARE_TESTING.md).
+The v0.6.12 firmware passed simulated wireless fault tests and a byte-for-byte readback after flashing a real keyboard. We restored and verified the VIA profile over USB.
 
 ## What's different from standard VIA?
 
@@ -60,6 +69,13 @@ Download the files for your platform from the [v0.6.12 release](https://github.c
 - Extension firmware: live battery/charging status, Caps key indicator with independent brightness, knob direction mapping and the Agent status light. The Agent light supports OpenCode, Claude Code (CC), Codex, dsh and WorkBuddy; **only OpenCode has been tested with a real agent**, while the others are implemented against their hooks protocols and tested with simulated events, not yet verified with real agents. The bridge records only session lifecycle metadata (session ID and event type), never prompts, responses or tool arguments. Completion/error dwell defaults to 10s (configurable 0–60s), with manual preview, background tray mode, start-on-login and automatic reconnect.
 - Agent transport: USB wired, 2.4G receiver and Bluetooth HID are all implemented; USB and 2.4G are verified on hardware, while Bluetooth is not yet tested on hardware. Keymap/lighting/macro configuration still requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
 
+## Profile recovery on main
+
+- Native JSON backups include Caps brightness when supported. Restore writes only supported settings that have changed. Fields missing from older backups keep their current values.
+- Numeric keycodes require the same VIA protocol version. To migrate across versions, export a VIA file on the original device and review the mappings. VIA files omit RGB and Caps settings.
+- If a macro write is interrupted, restore a complete backup from before the write. Look in `$XDG_CONFIG_HOME/kick75-control/backups` (default `~/.config/kick75-control/backups`) on Linux or `%APPDATA%\kick75-control\backups` on Windows. Subsequent backups omit incomplete macros.
+- Wireless Agent lighting pauses if multiple devices match. Disconnect extra receivers or keyboards to select the remaining device.
+
 ## Known Limitations
 
 - Supports the Kick75 QMK/VIA ANSI edition only; not NuPhyIO.
@@ -90,7 +106,7 @@ npm run dist:linux    # output to release/
 npm run dist:win      # run on Windows; use dist:win:zip to cross-build on Linux
 ```
 
-Without a connected keyboard the app automatically uses demo mode. See [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md) for hardware test records.
+Without a keyboard the app shows sample keys. Start with `--demo` or `KICK75_DEMO=1 npm run dev` to use a simulated device without real HID access.
 
 ## License
 

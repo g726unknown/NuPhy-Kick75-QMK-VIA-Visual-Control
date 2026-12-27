@@ -4,6 +4,15 @@
 
 面向 **NuPhy Kick75 QMK/VIA 版** 的离线桌面配置器，支持 Linux 和 Windows。除了 VIA 的键位、灯光和宏配置，刷入 [`firmware/`](firmware/README.md) 扩展固件后，还能使用电量读取、Caps 键指示灯、旋钮方向映射和本地 AI Agent 状态灯。
 
+## 开发版 · 逐键消抖与配置恢复
+
+以下改进已合入 `main`，**v0.6.12 下载包不包含这些改动**。
+
+- **桌面应用**在写入宏或恢复配置前自动备份，写入后读回核对。重连后会拦截上一次连接中排队的写入。详见[配置恢复](#开发版配置恢复)。
+- **ANSI 扩展固件**启用 5 ms 逐键消抖。按下或松开时立即上报首次变化，同一按键的抖动不会影响其他键。电量超出范围时显示未知，连续 2 秒没有收到当前模式的状态包时，电量和充电标记失效。需[从当前源码编译](firmware/README.md#应用补丁)并[单独刷写](firmware/README.md#刷写与回退)。
+
+**2026-12-28 有线实测**通过了 128 KB Flash 读回校验。刷写后键位、主灯和宏被重置，从备份恢复后，8 层键位与旋钮、灯光、Caps 亮度和 16 个宏槽均与原配置一致。USB 充电时连续 42 次查询均返回有效电量。快速连按、长时间 2.4G 游戏及蓝牙切换仍待实测。[查看测试记录](docs/HARDWARE_TESTING.md#2026-12-28-开发版刷写与校验)
+
 ## v0.6.12 · 2.4G 无线稳定性改进
 
 扩展固件修复了原厂固件在无线通信和按键处理中的几处问题，重点改善游戏中长按按键和断线后的恢复。
@@ -16,7 +25,7 @@
 
 [下载 ANSI 扩展固件（.bin）](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) · [对应源码包](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) · [校验值](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) · [备份、刷写与回退](firmware/README.md#刷写与回退)
 
-新版已通过无线故障模拟、实机刷写和 Flash 读回校验，并在 USB 模式下恢复和核对了 VIA 配置。长时间 2.4G 游戏中的表现仍待实机验证，详见[测试记录](docs/HARDWARE_TESTING.md)。
+v0.6.12 已通过无线故障模拟、实机刷写和 Flash 读回校验，并在 USB 模式下恢复和核对了 VIA 配置。
 
 ## 和普通 VIA 有什么不同？
 
@@ -60,6 +69,13 @@
 - 扩展固件：实时电量/充电状态、Caps 键指示灯与独立亮度、旋钮方向映射、Agent 状态灯。Agent 状态灯支持 OpenCode、Claude Code（CC）、Codex、dsh 和 WorkBuddy；**仅 OpenCode 经过真实 Agent 实测**，其余按各自 hooks 协议实现并通过模拟事件测试，尚未在真实 Agent 中验证。接入桥只写入会话生命周期元数据（会话 ID、事件类型），不记录提示词、回复正文或工具参数。完成/错误停留时间默认 10 秒（可调 0–60 秒），支持手动预览、后台托盘、开机自启与自动重连。
 - Agent 状态灯传输：USB 有线、2.4G 接收器和蓝牙 HID 均已实现；USB 与 2.4G 已实机验证，蓝牙尚未实机测试。配置键位、灯光、宏仍需 USB 有线连接，2.4G 接收器不提供 VIA Raw HID。
 
+## 开发版配置恢复
+
+- 原生 JSON 备份在固件支持时包含 Caps 指示灯亮度。恢复仅写入存在差异且设备支持的配置。旧文件未包含的字段保持原值。
+- 原生数字键码备份仅允许恢复到相同 VIA 协议。跨协议迁移时先用原设备导出 VIA 格式并检查键码。VIA 文件不包含主灯和 Caps 亮度。
+- 宏写入中断后，请在配置页选择写入前的完整备份恢复。自动备份目录位于 Linux 的 `$XDG_CONFIG_HOME/kick75-control/backups`（默认 `~/.config/kick75-control/backups`）或 Windows 的 `%APPDATA%\kick75-control\backups`。未完成的宏不会作为正常数据再次备份。
+- 无线灯只自动选择可识别的唯一目标。若有多个符合条件的设备，请断开其他接收器或键盘。
+
 ## 已知限制
 
 - 仅支持 Kick75 QMK/VIA ANSI，不适用于 NuPhyIO 版。
@@ -90,7 +106,7 @@ npm run dist:linux    # 输出到 release/
 npm run dist:win      # 在 Windows 上执行；Linux 交叉可用 dist:win:zip
 ```
 
-未连接键盘时自动使用演示模式。实机测试记录见 [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md)。
+未连接键盘时显示示例键位。启动程序时传入 `--demo` 或使用 `KICK75_DEMO=1 npm run dev` 进入演示模式，演示模式不会自动连接或写入真实设备。实机测试记录见 [`docs/HARDWARE_TESTING.md`](docs/HARDWARE_TESTING.md)。
 
 ## 许可证
 

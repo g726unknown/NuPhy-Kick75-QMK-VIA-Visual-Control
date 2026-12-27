@@ -10,7 +10,7 @@ import {
   type AutostartLaunch,
 } from './autostart';
 import { saveProfile, loadProfile, backupProfile } from './profile-store';
-import type { AgentIntegrationId, AgentRuntimeStatus, KeyboardSnapshot, LightingState, ProfileFile } from '../shared/types';
+import type { AgentIntegrationId, AgentRuntimeStatus, LightingState, ProfileFile } from '../shared/types';
 
 // Keep the Electron userData directory aligned with the OpenCode plugin's
 // journal path in both development (electron out/main/index.js) and packaged runs.
@@ -21,6 +21,8 @@ let tray: Tray | null = null;
 let agent: AgentController | undefined;
 let isQuitting = false;
 let cleaningUp = false;
+const demo = process.env.KICK75_DEMO === '1' || process.argv.includes('--demo') ||
+  (process.env.ELECTRON_RENDERER_URL && new URL(process.env.ELECTRON_RENDERER_URL).searchParams.get('demo') === '1');
 const launchHidden = process.argv.includes('--hidden');
 
 function detectAppImagePath(): string | undefined {
@@ -94,7 +96,7 @@ async function refreshAutostartIfEnabled(): Promise<void> {
   }
 }
 
-const hid = new HidService((message) => mainWindow?.webContents.send('device:disconnect', message));
+const hid = new HidService((message) => mainWindow?.webContents.send('device:disconnect', message), backupProfile);
 hid.onConnectionChange = (connection) => {
   mainWindow?.webContents.send('device:connection', connection);
   agent?.notifyConnectionChanged();
@@ -160,8 +162,11 @@ function createWindow(): void {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });
-  if (process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void mainWindow.loadFile(join(import.meta.dirname, '../renderer/index.html'), process.env.KICK75_DEMO === '1' ? { search: 'demo=1' } : undefined);
+  if (process.env.ELECTRON_RENDERER_URL) {
+    const url = new URL(process.env.ELECTRON_RENDERER_URL);
+    if (demo) url.searchParams.set('demo', '1');
+    void mainWindow.loadURL(url.href);
+  } else void mainWindow.loadFile(join(import.meta.dirname, '../renderer/index.html'), demo ? { search: 'demo=1' } : undefined);
 }
 
 function registerIpc(): void {
@@ -186,15 +191,14 @@ function registerIpc(): void {
   ipcMain.handle('lighting:get', () => hid.getLighting());
   ipcMain.handle('lighting:set', (_event, patch: Partial<LightingState>) => hid.setLighting(patch));
   ipcMain.handle('macros:get', () => hid.getMacros());
-  ipcMain.handle('macros:set', (_event, macros: string[]) => hid.setMacros(macros));
+  ipcMain.handle('macros:set', (_event, macros: string[], sessionId: number) => hid.setMacros(macros, sessionId));
   ipcMain.handle('status:get', () => hid.getStatus());
   ipcMain.handle('matrix:get', () => hid.getMatrixState());
   ipcMain.handle('snapshot:read', (_event, layerCount: number) => hid.readSnapshot(layerCount));
-  ipcMain.handle('snapshot:restore', (_event, snapshot: KeyboardSnapshot) => hid.restoreSnapshot(snapshot));
+  ipcMain.handle('profile:restore', (_event, profile: ProfileFile, sessionId: number) => hid.restoreProfile(profile, sessionId));
   ipcMain.handle('profile:save', (_event, profile: ProfileFile, format: 'kick75-control' | 'via', protocol: number) => saveProfile(ownerWindow(), profile, format, protocol));
   ipcMain.handle('profile:load', (_event, protocol: number) => loadProfile(ownerWindow(), protocol));
-  ipcMain.handle('profile:backup', (_event, profile: ProfileFile) => backupProfile(profile));
-  ipcMain.handle('device:reset', () => hid.resetEeprom());
+  ipcMain.handle('device:reset', (_event, sessionId: number) => hid.resetEeprom(sessionId));
   ipcMain.handle('agent:status', () => agent?.getStatus());
   ipcMain.handle('agent:settings', (_event, patch) => agent ? agent.setSettings(patch) : null);
   ipcMain.handle('agent:manual', (_event, state) => agent ? agent.setManualState(state) : null);
@@ -205,22 +209,28 @@ function registerIpc(): void {
   ipcMain.handle('caps-light:set', (_event, value: number) => hid.setCapsBrightness(value));
 }
 
-app.whenReady().then(async () => {
-  app.setAppUserModelId('app.kick75.control');
-  registerIpc();
-  await refreshAutostartIfEnabled();
-  createTray();
-  createWindow();
-  agent = new AgentController(hid);
-  agent.on('change', (status: AgentRuntimeStatus) => {
-    mainWindow?.webContents.send('agent:status', status);
+if (!demo && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { if (app.isReady()) showWindow(); });
+  void app.whenReady().then(async () => {
+    if (demo) { createWindow(); return; }
+    app.setAppUserModelId('app.kick75.control');
+    registerIpc();
+    await refreshAutostartIfEnabled();
+    createTray();
+    createWindow();
+    agent = new AgentController(hid);
+    agent.on('change', (status: AgentRuntimeStatus) => {
+      mainWindow?.webContents.send('agent:status', status);
+    });
+    await agent.start().catch(() => undefined);
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      else showWindow();
+    });
   });
-  await agent.start().catch(() => undefined);
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    else showWindow();
-  });
-});
+}
 
 app.on('before-quit', (event) => {
   if (cleaningUp) return;

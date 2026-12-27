@@ -16,11 +16,11 @@ type NodeHidDevice = {
 
 type HidHandle = {
   write(data: number[]): Promise<number>;
-  close(): void;
+  close(): Promise<void>;
 };
 
 type HidModule = {
-  devices(): NodeHidDevice[];
+  devicesAsync(): Promise<NodeHidDevice[]>;
   HIDAsync: { open(path: string): Promise<HidHandle> };
 };
 
@@ -40,7 +40,6 @@ export function parseLedOutputReportId(descriptor: Buffer): number | null {
   let reportId = 0;
   let reportSize = 0;
   let reportCount = 0;
-  let localUsages: number[] = [];
 
   while (index < descriptor.length) {
     const prefix = descriptor[index++];
@@ -58,16 +57,9 @@ export function parseLedOutputReportId(descriptor: Buffer): number | null {
       else if (tag === 7) reportSize = value;
       else if (tag === 8) reportId = value;
       else if (tag === 9) reportCount = value;
-    } else if (type === 2) {
-      if (tag === 0) localUsages.push(value);
-    } else if (type === 0) {
-      if (tag === 0x09) {
-        const ledOutput =
-          usagePage === 0x08 ||
-          localUsages.some((usage) => usage >= 0x01 && usage <= 0x05);
-        if (ledOutput && reportSize === 1 && reportCount >= 5) return reportId;
-      }
-      localUsages = [];
+    } else if (type === 0 && tag === 0x09 && usagePage === 0x08 &&
+               !(value & 1) && reportSize === 1 && reportCount >= 5) {
+      return reportId;
     }
   }
   return null;
@@ -96,6 +88,18 @@ function descriptorReportId(path: string): number | null {
   }
 }
 
+export function wirelessKind(device: NodeHidDevice, bus: string | null): WirelessTarget['transport'] | null {
+  if (device.vendorId !== KICK75.vendorId || device.usagePage !== KICK75_WIRELESS.keyboardUsagePage ||
+      device.usage !== KICK75_WIRELESS.keyboardUsage) return null;
+  if (device.productId === KICK75_WIRELESS.dongleProductId) {
+    return (bus === null || bus === '0003') && (device.interface ?? 0) <= 0 ? '2.4g' : null;
+  }
+  // An unknown NuPhy PID alone is not evidence of a Kick75 or Bluetooth.
+  const bluetooth = bus === '0005' || (bus === null && /BTHENUM|BTHLEDEVICE|00001124-0000|00001812-0000/i.test(device.path ?? ''));
+  if (!bluetooth || !/^(?:NuPhy[ _-]*)?Kick75(?:[ _\/-]+(?:QMK|VIA|ANSI|BT[123]?))*$/i.test(device.product?.trim() ?? '')) return null;
+  return 'bluetooth';
+}
+
 export class WirelessAgentTransport {
   private hid?: HidModule;
   private handle?: HidHandle;
@@ -108,62 +112,31 @@ export class WirelessAgentTransport {
     return this.hid;
   }
 
-  listTargets(): WirelessTarget[] {
-    const hid = this.loadHid();
-    const devices = hid.devices();
-    const byPath = new Map<string, NodeHidDevice>();
-    for (const device of devices) {
-      if (!device.path) continue;
-      if (device.vendorId !== KICK75.vendorId) continue;
-      if (device.usagePage !== KICK75_WIRELESS.keyboardUsagePage || device.usage !== KICK75_WIRELESS.keyboardUsage) continue;
-      const path = device.path;
-      const bus = hidBus(path);
-      const isDongle = device.productId === KICK75_WIRELESS.dongleProductId;
-      if (!isDongle) {
-        // USB bus 0003 with PID 32D5 is the wired keyboard's keyboard
-        // interface (handled over VIA Raw HID, never via wireless LED writes).
-        if (bus === '0003') continue;
-        if (bus === null && device.productId === KICK75.productId) continue;
-        // Bluetooth HID devices use HID bus 0005 (or an unknown non-wired PID).
-        if (bus !== null && bus !== '0005') continue;
-      }
-      const existing = byPath.get(path);
-      if (!existing || (device.interface ?? 0) < (existing.interface ?? 0)) byPath.set(path, device);
-    }
-
+  async listTargets(): Promise<WirelessTarget[]> {
+    const devices = await this.loadHid().devicesAsync();
     const targets: WirelessTarget[] = [];
-    for (const device of byPath.values()) {
-      const path = device.path!;
-      const isDongle = device.productId === KICK75_WIRELESS.dongleProductId;
-      const transport: WirelessTarget['transport'] = isDongle ? '2.4g' : 'bluetooth';
+    for (const device of devices) {
+      const path = device.path;
+      if (!path || device.vendorId !== KICK75.vendorId || targets.some((item) => item.path === path)) continue;
+      const transport = wirelessKind(device, hidBus(path));
+      if (!transport) continue;
       const parsedReportId = descriptorReportId(path);
+      if (process.platform === 'linux' && transport === 'bluetooth' && parsedReportId === null) continue;
       targets.push({
         path,
         transport,
         productId: device.productId,
         product: device.product,
         interface: device.interface ?? 0,
-        reportId: parsedReportId ?? (isDongle ? 0 : 1),
+        reportId: parsedReportId ?? (transport === '2.4g' ? 0 : 1),
       });
     }
-    // Prefer an active Bluetooth keyboard over the always-present 2.4G dongle,
-    // then prefer the primary keyboard interface (interface 0).
-    targets.sort((a, b) => {
-      const transportOrder = Number(a.transport === '2.4g') - Number(b.transport === '2.4g');
-      if (transportOrder !== 0) return transportOrder;
-      return a.interface - b.interface;
-    });
     return targets;
   }
 
-  async writeLedByte(ledByte: number, preferred?: WirelessTarget): Promise<WirelessTarget> {
-    const target = preferred ?? this.listTargets()[0];
-    if (!target) {
-      this.close();
-      throw new Error('未找到 Kick75 无线 HID 接口（2.4G 接收器或蓝牙）');
-    }
+  async writeLedByte(ledByte: number, target: WirelessTarget): Promise<WirelessTarget> {
     if (!this.handle || this.currentPath !== target.path) {
-      this.close();
+      await this.close();
       const hid = this.loadHid();
       this.handle = await hid.HIDAsync.open(target.path);
       this.currentPath = target.path;
@@ -171,17 +144,16 @@ export class WirelessAgentTransport {
     try {
       await this.handle.write([target.reportId, ledByte & 0xff]);
     } catch (error) {
-      this.close();
+      await this.close();
       throw error;
     }
     return target;
   }
 
-  close(): void {
-    if (this.handle) {
-      try { this.handle.close(); } catch { /* Device may already be gone. */ }
-    }
+  async close(): Promise<void> {
+    const handle = this.handle;
     this.handle = undefined;
     this.currentPath = undefined;
+    try { await handle?.close(); } catch { /* Device may already be gone. */ }
   }
 }

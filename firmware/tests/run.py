@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Host RF tests. Optional argument: NuPhy git checkout containing f1856912."""
+"""Host RF tests. Pass a NuPhy checkout containing f1856912 for integration and debounce tests."""
+import json
 import os
 from pathlib import Path
 import shlex
@@ -31,7 +32,8 @@ def integration(work, checkout):
     target = work / KEYBOARD
     target.mkdir(parents=True)
     originals = {}
-    for name in ("rules.mk", "ansi.c", "rf.c", "rf_driver.c", "sleep.c", "side.c", "ansi.h", "rf_driver.h"):
+    patched = ("keyboard.json", "rules.mk", "ansi.c", "rf.c", "rf_driver.c", "sleep.c", "side.c")
+    for name in (*patched, "ansi.h", "rf_driver.h"):
         data = subprocess.check_output(["git", "-C", checkout, "show", f"{BASE}:{KEYBOARD}/{name}"])
         originals[name] = data
         (target / name).write_bytes(data)
@@ -47,18 +49,35 @@ def integration(work, checkout):
 
     preview = patch()
     assert snapshot() == originals
-    (target / "rf.c").write_bytes(originals["rf.c"] + b"// local edit\n")
-    edited = snapshot()
-    patch("--write", success=False)
-    assert snapshot() == edited
-    (target / "rf.c").write_bytes(originals["rf.c"])
+    for name in ("rf.c", "keyboard.json"):
+        (target / name).write_bytes(originals[name] + b"\n")
+        edited = snapshot()
+        patch("--write", success=False)
+        assert snapshot() == edited
+        (target / name).write_bytes(originals[name])
     written = patch("--write")
     assert written == preview
     installed = snapshot()
-    for name in ("rules.mk", "ansi.c", "rf.c", "rf_driver.c", "sleep.c", "side.c"):
+    for name in patched:
         assert installed[name + ".kick75-control-backup"] == originals[name]
     patch("--write", success=False)
     assert snapshot() == installed
+
+    # Run the selected QMK implementation with a simulated clock and key matrix.
+    config = json.loads(installed["keyboard.json"])
+    expected = json.loads(originals["keyboard.json"])
+    expected.update(debounce=5, build={"debounce_type": "sym_eager_pk"})
+    assert config == expected
+    algorithm = config["build"]["debounce_type"] + ".c"
+    for path in ("quantum/debounce.h", "quantum/debounce/" + algorithm):
+        (work / Path(path).name).write_bytes(
+            subprocess.check_output(["git", "-C", checkout, "show", f"{BASE}:{path}"]))
+    (work / "matrix.h").write_text(
+        "typedef uint32_t matrix_row_t;\n"
+        f"#define MATRIX_COLS {len(config['matrix_pins']['cols'])}\n"
+        f"#define MATRIX_ROWS {len(config['matrix_pins']['rows'])}\n"
+        f"#define DEBOUNCE {config['debounce']}\n")
+    build_test(work, "debounce_test", work, algorithm)
 
     # Compile the stock activity timer without the rest of the keyboard UI.
     ansi = (target / "ansi.c").read_text()

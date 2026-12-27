@@ -16,6 +16,25 @@
 - [Kick75.QMK.VIA.ANSI-0.6.12.bin](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) 是实机校验过的固件。先对照 [SHA256SUMS.txt](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) 验证文件，再按[备份、刷写与回退说明](#刷写与回退)操作。刷写可能重置 VIA 配置。
 - [对应源码包](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) 已应用补丁并包含所需的四个子模块。解压后按包内 README 编译即可。若要从干净的官方仓库开始，请参阅[应用补丁](#应用补丁)。
 
+## 开发版与发布文件
+
+开发版的电量查询会检查当前状态包中的原始电量。超过 100 的样本返回未知，原厂的充电显示逻辑仍用于正常样本。当前模式下连续 2 秒未收到匹配的状态包时，电量和充电标记失效。以上更改需要重新编译和刷入固件，已发布的 0.6.12 二进制文件没有改变。
+
+发布前从源码包重建并核对二进制，更新版本号、`SOURCE.md` 中的工具链、日期及哈希和 `prebuilt/SHA256SUMS.txt`。在仓库根目录执行以下命令保存该版本对应的构建输入。CI 仅在发布包含固件的标签时比对清单，防止将旧二进制与后续补丁一起发布。该清单不能代替重建验证。
+
+```bash
+version=$(node -p 'require("./package.json").version')
+bash firmware/release-inputs.sh > "firmware/prebuilt/Kick75.QMK.VIA.ANSI-$version.bin.inputs"
+```
+
+## 逐键消抖（开发版）
+
+当前源码为 Kick75 QMK/VIA ANSI 启用 QMK 的 `sym_eager_pk`，消抖时间为 **5 ms**。已发布的 v0.6.12 固件仍沿用 NuPhy 源码的 0 ms 设置。
+
+按下或松开时，固件立即上报首次变化，随后 5 ms 内过滤同一按键的抖动，不影响其他键。窗口结束时若该键状态已变，固件会补报当前状态。因此极短的点按可能延后上报松开。消抖在键盘矩阵扫描时生效，覆盖 USB、2.4G 和蓝牙。
+
+主机模拟使用 NuPhy 基准提交中的消抖代码，覆盖按下和松开时的抖动、同一行多键交替、短按松开和再次按下。2026-12-28 开发版已完成 QMK/VIA 编译、[实机刷写和完整 Flash 读回校验](../docs/HARDWARE_TESTING.md#2026-12-28-开发版刷写与校验)。消抖时序由模拟测试验证，有线和 2.4G 模式下的实际重复输入与快速连按仍待测试。
+
 ## 2.4G 游戏中失去响应
 
 **修订版已刷入一把 Kick75 QMK/VIA ANSI，Flash 读回校验通过，USB VIA 配置已恢复并核对一致。2.4G 游戏场景仍待实测。** 原厂实现按一次读取到的数据处理一帧，在校验前清除失联计数，串口写入也可能一直等待。仅有 ACK、状态包破损、发送队列堵塞或长按时未刷新活动计时，都可能影响恢复。这些是源码审查和模拟测试覆盖的故障路径，实际游戏故障的根因仍未确认。
@@ -40,7 +59,7 @@
 - 不改变 EEPROM 布局、默认睡眠参数、无线轮询或键位；Agent 状态只保存在 RAM 中并在超时后回到空闲。
 - 保留原厂无线帧格式，把 `rf.c` 对主机 LED 字节的保留位掩码从 `0xf8` 放宽到 `0xe0`（允许 `0x01/0x04/0x08/0x10`，仍拒绝 `0x20` 以上保留位），并让状态有效标记同时记录对应连接模式。
 - `apply.py` 默认只预览差异，明确加 `--write` 才修改 QMK 源码；它不会编译或刷写。
-- 修改前为 `rules.mk`、`rf.c`、`rf_driver.c`、`side.c`、`ansi.c`、`sleep.c` 各保存一份 `.kick75-control-backup` 备份。
+- 修改前为 `keyboard.json`、`rules.mk`、`rf.c`、`rf_driver.c`、`side.c`、`ansi.c`、`sleep.c` 各保存一份 `.kick75-control-backup` 备份。
 
 ## 灯光含义
 
@@ -65,8 +84,8 @@ Caps Lock 开启时，Caps 键对应的 RGB LED（索引 `44`）显示青色；�
 | 偏移 | 内容 |
 | --- | --- |
 | 0 | 版本 `2` |
-| 1 | flags：bit0 状态有效、bit1 充电、bit2 充电动画、bit3 链路已连接、bit4 睡眠启用 |
-| 2 | 电量 0–100；尚无有效 RF 状态时为 `0xFF` |
+| 1 | flags：bit0 状态有效、bit1 充电、bit2 充电动画、bit3 链路已连接、bit4 睡眠启用、bit5 支持 VIA 配置重置（仅在编译时启用 VIA_EEPROM_ALLOW_RESET） |
+| 2 | 电量 0–100；开发版在无有效 RF 状态或电量样本无效时为 `0xFF` |
 | 3 | `rf_charge` 原始值 |
 | 4 | link mode |
 | 5 | RF state |
@@ -128,7 +147,7 @@ SET 请求 `[0x07, 0x00, 0x17, brightness]`，写入 `user_config.retain2` 并�
 
 `rf.c` 的掩码补丁额外放宽到 `0xe0`（允许但不使用 `0x08/0x10`），避免系统中 Compose/Kana LED 位使整个报告被丢弃；Agent 符号解码只使用 `0x01/0x04` 和 Caps `0x02`。无线模式无法查询固件能力，界面会提示确认已刷入本扩展固件。
 
-## 验证记录（2026-12-27）
+## v0.6.12 验证记录（2026-12-27）
 
 - 从 NuPhy 官方 `nuphy-keyboards` 分支的干净提交 `f1856912d603800eaca227ae2e1c5c8548fdf261` 开始。预览未修改文件，写入差异与预览一致，六份备份与原文件逐字节一致。测试还验证了脚本会拒绝覆盖本地修改和重复安装。
 - Linux x86_64、QMK CLI 1.2.0、`arm-none-eabi-gcc 16.2.0` 完整编译 `nuphy/kick75/ansi:via` 通过。此次 `nuphy_kick75_ansi_via.bin` 为 **68056 B**，SHA-256 为 `df65303305b68de9ad67e259a921e4ac89c187b2be6df799486640392d685950`。ELF 的 text / data / bss 分别为 66066 / 1972 / 14408 B。构建日期或工具链变化可能改变校验值。
@@ -152,12 +171,12 @@ source "$QMK_DIR/../venv/bin/activate"
 python3 -m pip install qmk==1.2.0 -r "$QMK_DIR/requirements.txt"
 export QMK_HOME="$QMK_DIR"
 
-# 只运行 RF 模拟可省略最后的路径参数。集成测试在临时目录中应用补丁。
+# 只运行 RF 模拟可省略最后的路径参数。提供路径时在临时目录中应用补丁，运行逐键消抖和集成测试。
 python3 firmware/tests/run.py "$QMK_DIR"
 python3 firmware/apply.py "$QMK_DIR"
 ```
 
-核对预览后写入并构建。脚本核对六个目标文件的内容，不会自动合并旧补丁。已有修改时请另备干净源码。
+核对预览后写入并构建。脚本核对七个目标文件的内容，不会自动合并旧补丁。已有修改时请另备干净源码。
 
 ```bash
 python3 firmware/apply.py "$QMK_DIR" --write
@@ -184,7 +203,7 @@ sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D /path/to/Kick75.QMK.VIA.A
 
 ## 源码回退
 
-可以直接在另一份干净的官方源码上重新编译。若需原地恢复，将 `rules.mk`、`rf.c`、`rf_driver.c`、`side.c`、`ansi.c`、`sleep.c` 旁的 `.kick75-control-backup` 文件分别恢复为原文件名，移除补丁新增的 `kick75_via_status.c`、`kick75_agent_light.c`、`kick75_agent_light.h`、`kick75_rf.c`、`kick75_rf.h`，再重新编译。
+可以直接在另一份干净的官方源码上重新编译。若需原地恢复，将 `keyboard.json`、`rules.mk`、`rf.c`、`rf_driver.c`、`side.c`、`ansi.c`、`sleep.c` 旁的 `.kick75-control-backup` 文件分别恢复为原文件名，移除补丁新增的 `kick75_via_status.c`、`kick75_agent_light.c`、`kick75_agent_light.h`、`kick75_rf.c`、`kick75_rf.h`，再重新编译。
 
 ## 历史实机记录
 

@@ -11,6 +11,8 @@ export interface DeviceInfo {
 export interface ConnectionInfo {
   connected: boolean;
   device?: DeviceInfo;
+  sessionId?: number;
+  resetSupported?: boolean;
   protocolVersion?: number;
   layerCount?: number;
   encodersSupported?: boolean;
@@ -86,18 +88,21 @@ export interface KeyboardStatus {
   systemMode: 'windows' | 'mac' | 'unknown';
   sleepEnabled?: boolean;
   statusValid?: boolean;
+  resetSupported?: boolean;
   sequence?: number;
   uptimeMs?: number;
   updatedAt: number;
 }
 
 export interface MacroState {
+  interrupted?: boolean;
   count: number;
   bufferSize: number;
   macros: string[];
 }
 
 export interface KeyboardSnapshot {
+  capsBrightness?: number;
   keymaps: number[][][];
   encoders: Array<{ clockwise: number; counterclockwise: number }>;
   lighting: LightingState;
@@ -105,6 +110,7 @@ export interface KeyboardSnapshot {
 }
 
 export interface ProfileFile {
+  capsBrightness?: number;
   format: 'kick75-control-profile';
   version: 1;
   createdAt: string;
@@ -154,15 +160,14 @@ export interface KeyboardApi {
   getLighting(): Promise<LightingState>;
   setLighting(patch: Partial<LightingState>): Promise<LightingState>;
   getMacros(): Promise<MacroState>;
-  setMacros(macros: string[]): Promise<MacroState>;
+  setMacros(macros: string[], sessionId: number): Promise<MacroState>;
   getStatus(): Promise<KeyboardStatus | null>;
   getMatrixState(): Promise<number[]>;
   readSnapshot(layerCount: number): Promise<KeyboardSnapshot>;
-  restoreSnapshot(snapshot: KeyboardSnapshot): Promise<void>;
+  restoreProfile(profile: ProfileFile, sessionId: number): Promise<string>;
   saveProfile(profile: ProfileFile, format?: 'kick75-control' | 'via', protocolVersion?: number): Promise<string | null>;
   loadProfile(protocolVersion?: number): Promise<ProfileFile | null>;
-  backupProfile(profile: ProfileFile): Promise<string>;
-  resetEeprom(): Promise<void>;
+  resetEeprom(sessionId: number): Promise<void>;
   getAgentStatus(): Promise<AgentRuntimeStatus>;
   setAgentSettings(patch: Partial<AgentSettings>): Promise<AgentRuntimeStatus>;
   setAgentManualState(state: AgentState | null): Promise<AgentRuntimeStatus>;

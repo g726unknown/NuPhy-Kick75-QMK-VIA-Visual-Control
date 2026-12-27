@@ -9,7 +9,9 @@ const DELAY_END = 124;
 const TERMINATOR = 0;
 
 function encodeAction(action: number, name: string): number[] {
-  return [PREFIX, action, basicKeycodeByte(name)];
+  const code = basicKeycodeByte(name);
+  if (!code) throw new Error('宏动作不能使用 KC_NO（零字节是宏结束符）');
+  return [PREFIX, action, code];
 }
 
 export function encodeMacroExpression(expression: string): number[] {
@@ -36,7 +38,7 @@ export function encodeMacroExpression(expression: string): number[] {
     if (/^\d+$/.test(content)) {
       const delay = Number(content);
       if (delay > 9999) throw new Error('单段延迟不能超过 9999 ms');
-      bytes.push(PREFIX, DELAY, ...content.split('').map((digit) => digit.charCodeAt(0)), DELAY_END);
+      bytes.push(PREFIX, DELAY, ...String(delay).split('').map((digit) => digit.charCodeAt(0)), DELAY_END);
     } else {
       const direction = content[0] === '+' || content[0] === '-' ? content[0] : '';
       const names = content.slice(direction ? 1 : 0).split(',').map((name) => name.trim().toUpperCase()).filter(Boolean);
@@ -54,7 +56,10 @@ export function encodeMacroExpression(expression: string): number[] {
 }
 
 export function encodeMacros(macros: string[]): number[] {
-  return macros.flatMap((macro) => [...encodeMacroExpression(macro), TERMINATOR]);
+  return macros.flatMap((macro, index) => {
+    try { return [...encodeMacroExpression(macro), TERMINATOR]; }
+    catch (error) { throw new Error(`宏 M${index}：${error instanceof Error ? error.message : String(error)}`); }
+  });
 }
 
 function appendText(actions: string[], text: string) {
@@ -85,23 +90,20 @@ export function decodeMacroBuffer(buffer: number[], count: number): string[] {
       if (action === DELAY) {
         let digits = '';
         while (index < buffer.length && buffer[index] !== DELAY_END) digits += String.fromCharCode(buffer[index++]);
-        if (buffer[index] !== DELAY_END || !/^\d+$/.test(digits)) throw new Error(`宏 ${macro} 的延迟数据损坏`);
+        if (buffer[index] !== DELAY_END || !/^\d{1,4}$/.test(digits)) throw new Error(`宏 ${macro} 的延迟数据损坏`);
         index++;
         actions.push(`{${Number(digits)}}`);
         continue;
       }
       if (![TAP, DOWN, UP].includes(action)) throw new Error(`宏 ${macro} 中包含未知动作 ${action}`);
       const keycode = buffer[index++];
-      if (keycode === undefined) throw new Error(`宏 ${macro} 的动作数据不完整`);
+      if (!keycode) throw new Error(`宏 ${macro} 的动作数据不完整`);
       const prefix = action === DOWN ? '+' : action === UP ? '-' : '';
       actions.push(`{${prefix}${basicKeycodeName(keycode)}}`);
     }
     appendText(actions, text);
     macros.push(actions.join(''));
-    if (!terminated) {
-      macros.push(...Array.from({ length: count - macro - 1 }, () => ''));
-      break;
-    }
+    if (!terminated) throw new Error(`宏 M${macro} 缺少结束符`);
   }
   return macros;
 }
