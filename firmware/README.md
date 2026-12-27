@@ -2,6 +2,7 @@
 
 主软件的标准 VIA 功能**不需要**这个扩展。需要刷入本扩展的情况：
 
+- 启用 **5 ms 逐键消抖**，减少开关抖动引起的重复输入；
 - 改善 2.4G 无线稳定性，避免长按时误入休眠，并在断线后自动尝试恢复；
 - 读取实时电量、充电、无线链路、系统开关和睡眠状态；
 - 把原厂 Caps Lock 的侧灯指示移动到 **Caps 键背光**（默认青色），把右下角 5 颗侧灯让给 Agent 状态；
@@ -9,31 +10,24 @@
 
 原厂固件下软件无法读取电量，Caps Lock 仍会占用侧灯，也没有 Agent 状态灯。刷写前请先完整备份原厂固件与个人配置，备份文件保存在仓库之外。测试记录见 `../docs/HARDWARE_TESTING.md`。
 
-## 下载 v0.6.12 扩展固件
+## 下载 v0.6.13 扩展固件
 
 **仅适用于 NuPhy Kick75 QMK/VIA ANSI。** 请勿刷入 NuPhyIO 版、其他布局或接收器。升级桌面应用不会自动刷写。
 
-- [Kick75.QMK.VIA.ANSI-0.6.12.bin](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12.bin) 是实机校验过的固件。先对照 [SHA256SUMS.txt](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/SHA256SUMS.txt) 验证文件，再按[备份、刷写与回退说明](#刷写与回退)操作。刷写可能重置 VIA 配置。
-- [对应源码包](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.12/Kick75.QMK.VIA.ANSI-0.6.12-source.tar.gz) 已应用补丁并包含所需的四个子模块。解压后按包内 README 编译即可。若要从干净的官方仓库开始，请参阅[应用补丁](#应用补丁)。
+- [Kick75.QMK.VIA.ANSI-0.6.13.bin](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.13/Kick75.QMK.VIA.ANSI-0.6.13.bin) 是实机校验过的固件。先对照 [SHA256SUMS.txt](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.13/SHA256SUMS.txt) 验证文件，再按[备份、刷写与回退说明](#刷写与回退)操作。刷写可能重置 VIA 配置。
+- [对应源码包](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/download/v0.6.13/Kick75.QMK.VIA.ANSI-0.6.13-source.tar.gz) 已应用补丁并包含所需的四个子模块。解压后按包内 README 编译即可。若要从干净的官方仓库开始，请参阅[应用补丁](#应用补丁)。
 
-## 开发版与发布文件
+## 电量与充电状态
 
-开发版的电量查询会检查当前状态包中的原始电量。超过 100 的样本返回未知，原厂的充电显示逻辑仍用于正常样本。当前模式下连续 2 秒未收到匹配的状态包时，电量和充电标记失效。以上更改需要重新编译和刷入固件，已发布的 0.6.12 二进制文件没有改变。
+固件的电量查询会检查当前状态包中的原始电量。超过 100 的样本返回未知，原厂的充电显示逻辑仍用于正常样本。当前模式下连续 2 秒未收到匹配的状态包时，电量和充电标记失效。
 
-发布前从源码包重建并核对二进制，更新版本号、`SOURCE.md` 中的工具链、日期及哈希和 `prebuilt/SHA256SUMS.txt`。在仓库根目录执行以下命令保存该版本对应的构建输入。CI 仅在发布包含固件的标签时比对清单，防止将旧二进制与后续补丁一起发布。该清单不能代替重建验证。
+## 逐键消抖
 
-```bash
-version=$(node -p 'require("./package.json").version')
-bash firmware/release-inputs.sh > "firmware/prebuilt/Kick75.QMK.VIA.ANSI-$version.bin.inputs"
-```
-
-## 逐键消抖（开发版）
-
-当前源码为 Kick75 QMK/VIA ANSI 启用 QMK 的 `sym_eager_pk`，消抖时间为 **5 ms**。已发布的 v0.6.12 固件仍沿用 NuPhy 源码的 0 ms 设置。
+直接刷入上方下载的 `.bin` 即可启用 **5 ms 逐键消抖**（QMK `sym_eager_pk`），无需自行编译或在应用里设置。仅升级桌面应用不会改变键盘的消抖行为。
 
 按下或松开时，固件立即上报首次变化，随后 5 ms 内过滤同一按键的抖动，不影响其他键。窗口结束时若该键状态已变，固件会补报当前状态。因此极短的点按可能延后上报松开。消抖在键盘矩阵扫描时生效，覆盖 USB、2.4G 和蓝牙。
 
-主机模拟使用 NuPhy 基准提交中的消抖代码，覆盖按下和松开时的抖动、同一行多键交替、短按松开和再次按下。2026-12-28 开发版已完成 QMK/VIA 编译、[实机刷写和完整 Flash 读回校验](../docs/HARDWARE_TESTING.md#2026-12-28-开发版刷写与校验)。消抖时序由模拟测试验证，有线和 2.4G 模式下的实际重复输入与快速连按仍待测试。
+主机模拟使用 NuPhy 基准提交中的消抖代码，覆盖按下和松开时的抖动、同一行多键交替、短按松开和再次按下。本次发布使用的固件已完成 QMK/VIA 编译、[实机刷写和完整 Flash 读回校验](../docs/HARDWARE_TESTING.md#2026-12-28-v0613-刷写与校验)。消抖时序由模拟测试验证，有线和 2.4G 模式下的实际重复输入与快速连按仍待测试。
 
 ## 2.4G 游戏中失去响应
 
@@ -85,7 +79,7 @@ Caps Lock 开启时，Caps 键对应的 RGB LED（索引 `44`）显示青色；�
 | --- | --- |
 | 0 | 版本 `2` |
 | 1 | flags：bit0 状态有效、bit1 充电、bit2 充电动画、bit3 链路已连接、bit4 睡眠启用、bit5 支持 VIA 配置重置（仅在编译时启用 VIA_EEPROM_ALLOW_RESET） |
-| 2 | 电量 0–100；开发版在无有效 RF 状态或电量样本无效时为 `0xFF` |
+| 2 | 电量 0–100；在无有效 RF 状态或电量样本无效时为 `0xFF` |
 | 3 | `rf_charge` 原始值 |
 | 4 | link mode |
 | 5 | RF state |
@@ -196,10 +190,19 @@ sha256sum "$QMK_DIR/nuphy_kick75_ansi_via.bin"
 sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:0x20000 -U /path/to/kick75-stock-backup.bin
 
 # 2. 刷入发布版（自行编译时换成实际产物路径）。测试环境曾耗时约 14 分钟，期间不要拔线
-sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D /path/to/Kick75.QMK.VIA.ANSI-0.6.12.bin
+sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D /path/to/Kick75.QMK.VIA.ANSI-0.6.13.bin
 ```
 
 刷写前同时在 Kick75 Control 中导出完整配置并保存在仓库之外。回退时将最后一条命令的 `-D` 文件换成第 1 步保存的原厂 Flash 备份，或用官方未修改源码编译的 stock `.bin`。刷写后若键盘仍停留在 `dfuMANIFEST`，拔掉 USB 线等 1 秒后正常插回（不要按 Esc）即可启动；如果 VIA 配置被重置，在软件中导入刷写前的配置备份。udev 规则安装在 `/etc/udev/rules.d/`，与仓库和备份分开管理；Linux 下请运行更新后的 `packaging/linux/install-udev-rule.sh`，其中同时包含 USB Raw HID 与 2.4G 接收器键盘接口的权限规则。
+
+## 发布前检查（维护者）
+
+发布前从源码包重建并核对二进制，更新版本号、`SOURCE.md` 中的工具链、日期及哈希和 `prebuilt/SHA256SUMS.txt`。在仓库根目录执行以下命令保存该版本对应的构建输入。CI 仅在发布包含固件的标签时比对清单，防止将旧二进制与后续补丁一起发布。该清单不能代替重建验证。
+
+```bash
+version=$(node -p 'require("./package.json").version')
+bash firmware/release-inputs.sh > "firmware/prebuilt/Kick75.QMK.VIA.ANSI-$version.bin.inputs"
+```
 
 ## 源码回退
 

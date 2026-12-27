@@ -17,13 +17,13 @@ Kick75 Control provides an offline Linux and Windows configurator and optional f
 
 ### What does the optional firmware fix?
 
-Alongside the battery, lighting and knob features listed above, the firmware in the [latest release](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/latest) addresses three problems in the stock firmware.
+Alongside the battery, lighting and knob features listed above, the firmware in the [latest release](https://github.com/g726unknown/NuPhy-Kick75-QMK-VIA-Visual-Control/releases/latest) improves input and wireless reliability.
 
 - **Sleep during a long key press.** In 2.4 GHz mode, holding W or an arrow key keeps the keyboard awake and sending key reports even if no other keys change.
 - **Failure to recover after a dropout.** The firmware handles partial messages from the radio and limits how long it waits for stalled writes. If the 2.4 GHz link drops, it retries the connection and resets the radio if needed. After reconnecting, it reports the current key state so keys released while offline are less likely to appear stuck.
 - **Incorrect reports for special keys.** The firmware passes the correct report data when sending mouse, media and system key events.
-
-[Building the firmware from source](firmware/README.md#应用补丁) also enables **5 ms per-key debounce** to reduce duplicate input from switch chatter. The firmware marks the battery level as unknown if a reading is out of range or no status message for the current mode arrives for 2 seconds.
+- **Duplicate input from switch chatter.** Flashing the release `.bin` enables **5 ms per-key debounce** by default. Each key filters chatter independently. No compilation or extra configuration is needed.
+- **Stale battery readings.** The firmware marks the battery level as unknown if a reading is out of range or no status message for the current mode arrives for 2 seconds.
 
 The firmware is for the **NuPhy Kick75 QMK/VIA ANSI only** and requires [separate flashing](firmware/README.md#刷写与回退). Back up your VIA profile and original firmware first. Never flash it to a NuPhyIO model, another layout or a wireless receiver.
 
@@ -51,7 +51,7 @@ See the [latest GitHub release](https://github.com/g726unknown/NuPhy-Kick75-QMK-
 ## Features and Firmware Requirements
 
 - Base configuration (no extension firmware): graphical 8-layer keymap editor with protocol-specific keycodes for VIA 11/12/13; knob press; 43 RGB effects with colour, brightness and speed controls; VIA macro expressions, key recording, capacity checks and full buffer read/write; full JSON backup/restore, VIA-format export/import and automatic backups; matrix test.
-- **Write protection.** Desktop builds from source back up settings before writing macros or restoring a profile, then read back the changes for verification. Reconnecting cancels pending writes from the previous connection to avoid applying them to another keyboard.
+- **Write protection.** The desktop app backs up settings before writing macros or restoring a profile, then reads back the changes for verification. Reconnecting cancels pending writes from the previous connection to avoid applying them to another keyboard.
 - Extension firmware: live battery/charging status, Caps key indicator with independent brightness, knob direction mapping and the Agent status light. The Agent light supports OpenCode, Claude Code (CC), Codex, dsh and WorkBuddy; **only OpenCode has been tested with a real agent**, while the others are implemented against their hooks protocols and tested with simulated events, not yet verified with real agents. The bridge records only session lifecycle metadata (session ID and event type), never prompts, responses or tool arguments. Completion/error dwell defaults to 10s (configurable 0–60s), with manual preview, background tray mode, start-on-login and automatic reconnect.
 - Agent transport: USB wired, 2.4G receiver and Bluetooth HID are all implemented; USB and 2.4G are verified on hardware, while Bluetooth is not yet tested on hardware. Keymap/lighting/macro configuration still requires USB wired mode; the 2.4G dongle does not expose VIA Raw HID.
 
